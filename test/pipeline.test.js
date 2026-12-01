@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { onlyStamp } from '../scripts/keep_unchanged.js';
-import { staleData } from '../scripts/check_fresh.js';
+import { staleData, memberWarnings } from '../scripts/check_fresh.js';
 import { retryFrom } from '../scripts/send_alerts.js';
 
 test('commit dei dati: un file che cambia solo per l\'ora di generazione non si pubblica', () => {
@@ -17,12 +17,16 @@ test('dati fermi: ogni fonte con il suo limite, i ponti festivi passano', () => 
     indices: { asOf: '2026-11-27' }, indexMembers: { DAX: { asOf: '2026-11-30' } },
   };
   assert.deepEqual(staleData(ok, '2026-12-01'), []); // venerdì dopo Thanksgiving letto il martedì
-  const stale = { ...ok, history: { changesAsOf: '2026-11-10' }, indexMembers: { DAX: { asOf: '2026-11-01' } } };
+  const stale = { ...ok, history: { changesAsOf: '2026-11-10' }, indexMembers: { DAX: { asOf: '2026-10-01' } } };
   const p = staleData(stale, '2026-12-01');
   assert.equal(p.length, 2);
   assert.match(p[0], /Wikipedia.*2026-11-10/);
   assert.match(p[1], /DAX/);
   assert.equal(staleData({ ...ok, history: {} }, '2026-12-01').length, 0); // campo non ancora scritto
+  // lista dei membri ferma da 19 giorni (STOXX 600 dal 12/11/2026): avviso, non errore; oltre 45 giorni errore
+  assert.deepEqual(staleData({ ...ok, indexMembers: { SXXP: { asOf: '2026-11-12' } } }, '2026-12-01'), []);
+  assert.deepEqual(memberWarnings({ SXXP: { asOf: '2026-11-12' }, DAX: { asOf: '2026-11-30' } }, '2026-12-01'), ['index_members/SXXP.json: lista ferma al 2026-11-12 (19 giorni; errore oltre 45)']);
+  assert.deepEqual(memberWarnings({ SXXP: { asOf: '2026-10-01' } }, '2026-12-01'), []); // oltre 45: è già un errore
   assert.deepEqual(staleData({ breadth: { asOf: '2026-11-20' } }, '2026-12-01'), ['breadth.json: fermo al 2026-11-20 (11 giorni)']);
 });
 

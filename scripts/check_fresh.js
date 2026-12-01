@@ -14,6 +14,17 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DAY = 864e5;
 const age = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
+export const MEMBERS_WARN = 14, MEMBERS_MAX = 45;
+
+/** Avvisi (non errori) per le liste dei membri ferme da più di MEMBERS_WARN giorni e non oltre MEMBERS_MAX. */
+export function memberWarnings(indexMembers, today) {
+  const out = [];
+  for (const [k, m] of Object.entries(indexMembers || {})) {
+    const a = m && m.asOf ? age(m.asOf, today) : null;
+    if (a != null && a > MEMBERS_WARN && a <= MEMBERS_MAX) out.push(`index_members/${k}.json: lista ferma al ${m.asOf} (${a} giorni; errore oltre ${MEMBERS_MAX})`);
+  }
+  return out;
+}
 
 /**
  * @param {object} d {breadth, sectors, members, history, sectorMembers, indices, capitulation, indexMembers: {k: {asOf}},
@@ -87,7 +98,10 @@ export function staleData(d, today) {
   }
   // serie che non sono mai arrivate (prima corsa con qualche fonte giù): senza data, quindi segnalate
   for (const k of (d.emerging && d.emerging.missing) || []) checks.push([`emerging.json: ${k} (mancante)`, null, B, 6]);
-  for (const [k, m] of Object.entries(d.indexMembers || {})) checks.push([`index_members/${k}.json`, m && m.asOf, today, 14]);
+  // liste dei membri degli indici: cambiano solo alle revisioni (di solito trimestrali); una lista ferma da oltre
+  // MEMBERS_WARN giorni è un avviso (memberWarnings), da oltre MEMBERS_MAX un errore (dal 01/12/2026: prima 14 giorni,
+  // che con la fonte dello STOXX 600 giù dal 12/11 facevano fallire ogni corsa con i dati aggiornati)
+  for (const [k, m] of Object.entries(d.indexMembers || {})) checks.push([`index_members/${k}.json`, m && m.asOf, today, MEMBERS_MAX]);
   for (const [name, at, ref, max] of checks) {
     if (at === undefined) continue; // campo non ancora scritto (prima sera con questo controllo)
     if (!at) out.push(`${name}: senza data`);
@@ -127,6 +141,7 @@ async function main() {
     athMaxAge: (() => { try { return Object.fromEntries(JSON.parse(fs.readFileSync(path.join(ROOT, 'config/ath.json'), 'utf-8')).markets.map((m) => [m.id, m.maxAge])); } catch { return {}; } })(),
     emergingFed: em && em.series ? Object.fromEntries(Object.entries(em.series).filter(([, x]) => x.fred).map(([k, x]) => [k, x.fred])) : {},
   }, new Date().toISOString().slice(0, 10));
+  for (const w of memberWarnings(indexMembers, new Date().toISOString().slice(0, 10))) console.log(`::warning::${w}`);
   for (const p of problems) console.log(`::error::Dati non aggiornati: ${p}`);
   if (problems.length) process.exit(1);
   console.log('Dati aggiornati.');
