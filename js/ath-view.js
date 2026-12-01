@@ -5,9 +5,12 @@
  * Dati: data/ath.json (valori del pannello, calcolati ogni notte da scripts/fetch_ath.js) e data/ath_history.json
  * (chiusure dal 2000 e profili dei volumi), scaricati alla prima apertura della vista; se mancano la vista lo dice.
  * Linea del tempo: js/peaks.js (stesso metodo di ricerca/rotazione-bolle/, solo descrizione, nessun segnale).
+ * Crack spread 3-2-1 dei future (1.14.0, `crack` di data/ath.json, scripts/lib/crack.js): riquadro sotto la tabella con
+ * il valore, il minigrafico dei 12 mesi, il percentile e la distanza dal massimo; solo riferimento, nessun colore di
+ * allarme (ricerca/crack-spread/: nessun criterio superato).
  * Chiavi del browser athSort e athRange e gruppo di zoom 'ath': le stesse di prima, così le scelte restano.
  */
-import { esc, fmt, sgnP, dIT, placeTip, bindTip, chartWidth } from './format.js';
+import { esc, fmt, sgn, sgnP, dIT, placeTip, bindTip, chartWidth } from './format.js';
 import { zoomGroup, timeTicks } from './zoom.js';
 import { athRows, daysBetween } from './ath.js';
 import { decodeDates, deltaDecode } from './indexdata.js';
@@ -80,6 +83,7 @@ export function createAth(ctx) {
   function renderAth() {
     const T = $('athTable');
     document.querySelectorAll('#athSort button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.sort === st.athSort)));
+    renderCrack();
     if (!ath || !Array.isArray(ath.markets) || !ath.markets.length) {
       T.innerHTML = ''; $('athMiss').hidden = false; $('athChartBox').hidden = true;
       $('athMiss').textContent = 'Dati della distanza dal massimo non disponibili (data/ath.json): il pannello tornerà dopo il prossimo aggiornamento.';
@@ -256,6 +260,85 @@ export function createAth(ctx) {
       : vp ? '<span class="muted">profilo dei volumi nascosto: lo zoom non arriva all\'ultima seduta</span>' : '<span class="muted">profilo dei volumi non disponibile</span>';
     $('athLegend').innerHTML = `<span><span class="kl athk-px"></span>${esc(m.label)} (${esc(m.symbol)}), chiusure</span><span><span class="kb athk-win"></span>ultimi 3 anni (dal ${dIT(s.from)})</span><span class="athleg-ref"><span class="kl athk-ref"></span><span class="kd athk-top"></span>massimo di chiusura dei 3 anni: ${pv(s.ref)} il ${dIT(s.refDate)}</span>` +
       (s.cycleLowDate ? `<span><span class="kd athk-low"></span>minimo dopo il massimo: ${pv(s.cycleLow)} il ${dIT(s.cycleLowDate)}</span>` : '') + `<span><span class="kd athk-last"></span>ultima chiusura: ${pv(s.last)} il ${dIT(s.lastDate)}</span>` + (s.athDate !== s.refDate ? `<span>massimo di sempre: ${pv(s.ath)} il ${dIT(s.athDate)}${s.athDate < dates[0] ? ', prima del 2000' : ''}</span>` : '') + vpLeg;
+  }
+
+  // ---------- crack spread 3-2-1 dei future (1.14.0, solo riferimento) ----------
+  // oggetto `crack` di data/ath.json nel formato atteso (valori finiti, serie decodificabile), altrimenti il motivo
+  function crackOf(a) {
+    const c = a && a.crack;
+    if (!c || typeof c !== 'object') return { why: 'dato non presente in data/ath.json' };
+    if (c.why || c.asOf == null || !Number.isFinite(c.last)) return { why: c.why || 'dato incompleto' };
+    let dates = null, vals = null;
+    try { if (c.series && typeof c.series.d0 === 'string' && Array.isArray(c.series.cd)) { dates = decodeDates(c.series.d0, c.series.gaps); vals = deltaDecode(c.series.cd, c.series.ps || 100); } } catch { dates = null; }
+    if (!dates || dates.length !== (vals || []).length || !vals.every(Number.isFinite)) { dates = null; vals = null; }
+    return { c, dates, vals };
+  }
+  const usd = (v) => (v == null || !Number.isFinite(v) ? '—' : `${fmt(v, 2)} $`);
+  function renderCrack() {
+    const box = $('crkBox');
+    if (!box) return;
+    // senza data/ath.json lo dice già il messaggio della vista: niente secondo messaggio qui (controllo della 1.14.0)
+    box.hidden = !ath;
+    if (!ath) return;
+    const k = crackOf(ath), svg = $('crkChart');
+    svg.innerHTML = ''; $('crkTip').hidden = true;
+    if (!k.c) {
+      $('crkVal').textContent = '—'; $('crkDate').textContent = ''; $('crkFacts').textContent = ''; $('crkWrap').hidden = true;
+      $('crkMiss').hidden = false;
+      $('crkMiss').textContent = `Crack spread non disponibile (${k.why}): tornerà dopo il prossimo aggiornamento.`;
+      return;
+    }
+    const c = k.c;
+    $('crkMiss').hidden = true;
+    $('crkVal').textContent = `${fmt(c.last, 2)} $/barile`;
+    $('crkDate').textContent = `al ${dIT(c.asOf)}`;
+    const ch = c.chg3m;
+    $('crkFacts').innerHTML = [
+      c.pct == null ? null : `<span><b>${fmt(c.pct, 1)}°</b> percentile della storia dal ${dIT(c.from)}</span>`,
+      c.max12 == null ? null : `<span><b>${c.distPct == null ? '—' : c.distPct === 0 ? '0,0%' : sgnP(c.distPct, 1)}</b> dal massimo dei 12 mesi (${usd(c.max12)} il ${dIT(c.max12Date)})</span>`,
+      `<span>3 mesi: <b>${ch ? `${sgn(ch.chg, 2)} $` : '—'}</b>${ch && ch.pct != null ? ` (${sgnP(ch.pct, 1)})` : ''}${ch ? ` <span class="muted">dal ${dIT(ch.from)}</span>` : ''}</span>`,
+    ].filter(Boolean).join('');
+    if (!k.dates || k.dates.length < 2) { $('crkWrap').hidden = true; $('crkMiss').hidden = false; $('crkMiss').textContent = 'Minigrafico non disponibile: manca la serie dell\'ultimo anno.'; return; }
+    $('crkWrap').hidden = false;
+    drawCrack(svg, c, k.dates, k.vals);
+  }
+  function drawCrack(svg, c, dates, vals) {
+    const n = dates.length, W = chartWidth(svg, 560, 220), H = 84, L = 2, R = 50, T = 8, B = 16, PW = W - L - R, PH = H - T - B;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi - lo < 1) { lo -= 0.5; hi += 0.5; }
+    const t0 = Date.parse(dates[0]), t1 = Date.parse(dates[n - 1]);
+    const x = (i) => L + ((Date.parse(dates[i]) - t0) / (t1 - t0)) * PW, y = (v) => T + ((hi - v) / (hi - lo)) * PH;
+    svg.setAttribute('aria-label', `Crack spread 3-2-1 dei future dal ${dIT(dates[0])} al ${dIT(dates[n - 1])}: da ${fmt(vals[0], 2)} a ${fmt(vals[n - 1], 2)} dollari al barile, massimo ${fmt(c.max12, 2)} il ${dIT(c.max12Date)}`);
+    if (lo < 0 && hi > 0) el('line', { x1: L, x2: L + PW, y1: y(0), y2: y(0), class: 'gridl' }, svg);
+    for (const v of [hi, lo]) el('text', { x: L + PW + 6, y: y(v) + (v === hi ? 8 : 0), class: 'axt' }, svg).textContent = `${fmt(v, 2)} $`;
+    for (const [i, a] of [[0, 'start'], [n - 1, 'end']]) el('text', { x: x(i), y: H - 3, class: 'axt', 'text-anchor': a }, svg).textContent = dIT(dates[i]);
+    let d = '';
+    for (let i = 0; i < n; i++) d += (i ? 'L' : 'M') + x(i).toFixed(1) + ' ' + y(vals[i]).toFixed(1);
+    el('path', { d, class: 'crk-l' }, svg);
+    const im = dates.indexOf(c.max12Date);
+    if (im >= 0) el('circle', { cx: x(im).toFixed(1), cy: y(vals[im]).toFixed(1), r: 2.8, class: 'crk-m' }, svg);
+    el('circle', { cx: x(n - 1).toFixed(1), cy: y(vals[n - 1]).toFixed(1), r: 2.6, class: 'crk-n' }, svg);
+    const xh = el('line', { x1: 0, x2: 0, y1: T, y2: T + PH, class: 'xhair', visibility: 'hidden' }, svg);
+    const dot = el('circle', { cx: 0, cy: 0, r: 2.6, class: 'crk-h', visibility: 'hidden' }, svg);
+    // zona sensibile su tutto il grafico (anche le etichette a destra): il puntatore si riporta già dentro i limiti, così
+    // il primo e l'ultimo punto si prendono anche col dito
+    const hit = el('rect', { x: 0, y: 0, width: W, height: H, fill: 'transparent' }, svg);
+    const show = (e) => {
+      const pt = svg.createSVGPoint(); pt.x = e.clientX; pt.y = e.clientY;
+      const q = pt.matrixTransform(svg.getScreenCTM().inverse());
+      const tq = t0 + ((Math.max(L, Math.min(L + PW, q.x)) - L) / PW) * (t1 - t0);
+      let i = 0; while (i + 1 < n && Date.parse(dates[i + 1]) <= tq) i++;
+      if (i + 1 < n && Date.parse(dates[i + 1]) - tq < tq - Date.parse(dates[i])) i++;
+      const xx = x(i); xh.setAttribute('x1', xx); xh.setAttribute('x2', xx); xh.setAttribute('visibility', 'visible');
+      dot.setAttribute('cx', xx); dot.setAttribute('cy', y(vals[i])); dot.setAttribute('visibility', 'visible');
+      $('crkTip').innerHTML = `<div class="row"><b>${dIT(dates[i])}</b><span>crack 3-2-1</span></div><div class="row"><span>Future</span><b>${fmt(vals[i], 2)} $/barile</b></div>` +
+        (dates[i] === c.max12Date ? '<div class="note-row">massimo dei 12 mesi</div>' : '');
+      placeTip($('crkTip'), $('crkWrap'), e, 12);
+      // sopra il grafico: sotto il puntatore copriva le date, la nota e, al telefono, la riga del percentile
+      $('crkTip').style.top = -($('crkTip').offsetHeight + 6) + 'px';
+    };
+    bindTip(hit, svg, show, () => { xh.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); $('crkTip').hidden = true; });
   }
 
   // ---------- linea del tempo dei massimi (solo descrizione) ----------

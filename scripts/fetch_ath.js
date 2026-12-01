@@ -24,6 +24,10 @@
  * pubblicato finché finisce entro maxAge giorni dall'ultima seduta del mercato, poi diventa null (l'app lo dice nella
  * legenda). Il passo non fallisce mai per il profilo (solo avvisi nel log): un profilo mancante o fermo oltre maxAge lo
  * segnala check_fresh.js, che fa fallire la corsa.
+ * Crack spread 3-2-1 (dalla 1.14.0, `crack` in data/ath.json, solo riferimento; calcolo in scripts/lib/crack.js, ricerca
+ * in ricerca/crack-spread/): si scaricano RB=F e HO=F, CL=F è la stessa risposta della riga del petrolio. Un future non
+ * arrivato o fermo oltre il maxAge del petrolio dà `crack` con i campi a null e il motivo (mai valori riempiti); il passo
+ * non fallisce per questo, lo segnala check_fresh.js.
  * Uso: node scripts/fetch_ath.js
  */
 import fs from 'node:fs';
@@ -33,6 +37,7 @@ import { fetchChart, parse, parseHourly, mapLimit } from './lib/yahoo.js';
 import { athStats, daysBetween, windowStart } from '../js/ath.js';
 import { buildProfile } from './lib/volprofile.js';
 import { pack } from './fetch_emerging.js';
+import { buildCrack, emptyCrack, SYMBOLS as CRACK_SYM } from './lib/crack.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'data/ath.json');
@@ -110,10 +115,12 @@ async function main() {
   // 1.10.1) la riga vecchia non vale più
   const prevRow = (c) => prevRowOf(prev, c);
   const prevOf = (c) => (prevRow(c) || {}).stats || null;
+  let clDaily = null; // CL=F della riga del petrolio, riusato per il crack spread
   const res = await mapLimit(cfg, 3, async (c) => {
     let fresh = null, h = null, r = null;
     try {
       r = await daily(c.symbol, P1);
+      if (c.symbol === CRACK_SYM.CL) clDaily = r;
       fresh = athStats(r.dates, r.close, r.high);
       const i0 = r.dates.findIndex((d) => d >= HIST_FROM);
       if (i0 >= 0) h = pack(r.dates.slice(i0), r.close.slice(i0).map((v) => Math.round(v * 10000) / 10000));
@@ -142,17 +149,32 @@ async function main() {
   for (const [k, c] of cfg.entries()) if (c.profile) profiles[c.id] = res[k].prof;
   const ok = rows.filter((r) => r.stats);
   if (!ok.length) { console.error('Nessun mercato disponibile: data/ath.json resta com\'è'); process.exitCode = 1; return; }
+  // crack spread 3-2-1 (1.14.0): RB=F e HO=F, CL=F già scaricato; riferimento = ultima seduta del file, limite del petrolio
+  const legs = { CL: clDaily };
+  for (const k of ['RB', 'HO']) {
+    try { legs[k] = await daily(CRACK_SYM[k], P1); } catch (e) { legs[k] = null; console.warn(`crack spread: ${CRACK_SYM[k]} non arrivato: ${e.message}`); }
+  }
+  const asOf = ok.map((r) => r.stats.lastDate).sort().at(-1);
+  const wtiCfg = cfg.find((c) => c.symbol === CRACK_SYM.CL);
+  // un errore nel calcolo del crack (per esempio un buco di oltre 35 giorni nelle date compatte) non deve fermare la
+  // scrittura dei 9 mercati: il crack resta vuoto con il motivo
+  let crack;
+  try { crack = buildCrack(legs, { ref: asOf, maxAge: wtiCfg ? wtiCfg.maxAge : 4 }); } catch (e) { crack = emptyCrack(`calcolo non riuscito: ${e.message}`); console.warn(`crack spread: ${e.message}`); }
   const out = {
     generated: new Date().toISOString(),
     method: 'Riferimento: massimo di chiusura degli ultimi 3 anni (dalla stessa data di 3 anni prima dell\'ultima seduta), dalla serie di Yahoo, solo prezzo, nella valuta di quotazione; distanza = ultima chiusura / massimo − 1; giorni di calendario dal massimo all\'ultima seduta; calo massimo = minimo di chiusura dopo il massimo (non calcolato se una chiusura è ≤ 0); ath = massimo di chiusura dall\'inizio della serie.',
-    asOf: ok.map((r) => r.stats.lastDate).sort().at(-1),
+    asOf,
     missing,
     markets: rows,
+    crack,
   };
   fs.writeFileSync(OUT, JSON.stringify(out, null, 1) + '\n');
   fs.writeFileSync(OUT_H, JSON.stringify({ generated: out.generated, from: HIST_FROM, note: 'Chiusure giornaliere di Yahoo (solo prezzo) per il grafico del pannello; date compatte (d0, gaps) e valori in differenze intere (cd) divise per ps. profiles (dalla 1.11.0): profilo dei volumi degli ultimi 12 mesi, n fasce uguali sulla scala logaritmica tra lo e hi, quota di ogni fascia in centesimi di punto percentuale (bp); null = non disponibile.', series: hist, profiles }) + '\n');
   console.log(`data/ath.json: ${ok.length} mercati su ${rows.length}${missing.length ? ` (non aggiornati: ${missing.join(', ')}; resta la riga pubblicata dove c'è)` : ''}`);
   for (const r of rows) if (r.stats) console.log(`  ${r.id.padEnd(7)} ${String(r.stats.distPct).padStart(7)}%  massimo dei 3 anni ${r.stats.refDate}  (di sempre ${r.stats.athDate})  ultima ${r.stats.lastDate}`);
+  if (crack.why) console.log(`::warning::crack spread non disponibile: ${crack.why}`);
+  else console.log(`  crack 3-2-1 ${crack.last} $/barile al ${crack.asOf} (dal ${crack.from}, ${crack.sessions} sedute, ${crack.pct}° percentile; massimo dei 12 mesi ${crack.max12} il ${crack.max12Date}, ${crack.distPct}%)` +
+    `${Object.values(crack.missing).some(Boolean) ? `; chiusure mancanti ${Object.entries(crack.missing).map(([k, v]) => `${k} ${v}`).join(', ')}` : ''}${crack.nonPositive.length ? `; tolte (prezzo ≤ 0): ${crack.nonPositive.join(', ')}` : ''}`);
   // un mercato non arrivato (o con la storia accorciata) fa fallire il passo (come fetch_industries.js): l'Esito della corsa lo segnala subito, i file
   // sono già scritti con le righe pubblicate
   if (failed.length) { console.error(`Mercati non aggiornati: ${failed.join(', ')}`); process.exitCode = 1; }

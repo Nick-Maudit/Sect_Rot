@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { onlyStamp } from '../scripts/keep_unchanged.js';
-import { staleData, memberWarnings } from '../scripts/check_fresh.js';
+import { staleData, memberWarnings, crackWarning } from '../scripts/check_fresh.js';
 import { retryFrom } from '../scripts/send_alerts.js';
 
 test('commit dei dati: un file che cambia solo per l\'ora di generazione non si pubblica', () => {
@@ -119,4 +119,14 @@ test('corse di recupero: riprovano finché le industrie non hanno la seduta atte
   assert.equal(r.run, true);
   assert.match(r.why, /industrie/);
   assert.equal(needUpdate({ ...done, industries: null }).run, true); // file senza data
+});
+
+test('crack spread (1.14.0): solo avviso, mai errore della corsa', () => {
+  const ath = (crack) => ({ markets: [{ id: 'WTI', stats: { lastDate: '2026-11-30' } }], crack });
+  const base = { breadth: { asOf: '2026-11-30' } };
+  assert.deepEqual(staleData({ ...base, ath: ath({ asOf: null, why: 'RB=F non arrivato da Yahoo' }) }, '2026-12-01'), []);
+  assert.equal(crackWarning(ath({ asOf: '2026-11-30' }), '2026-11-30'), null);
+  assert.match(crackWarning(ath({ asOf: null, why: 'RB=F non arrivato da Yahoo' }), '2026-11-30'), /senza dati \(RB=F non arrivato da Yahoo\)/);
+  assert.match(crackWarning(ath({ asOf: '2026-11-20' }), '2026-11-30'), /fermo al 2026-11-20 \(10 giorni\)/);
+  assert.equal(crackWarning({ markets: [] }, '2026-11-30'), null); // file di prima della 1.14.0
 });

@@ -93,6 +93,8 @@ jobs:
       # la storia ricalcolata ogni notte; se un mercato non risponde resta la sua riga pubblicata e la corsa lo segnala. Dalla 1.11.0
       # anche il profilo dei volumi degli ultimi 12 mesi (5 richieste in più: SPY, QQQ, 069500.KS giornalieri, SI=F e HG=F orari,
       # ~1,4 MB): se non arriva resta quello pubblicato (solo avviso), un profilo fermo oltre maxAge lo segnala check_fresh.js
+      # Dalla 1.14.0 anche RB=F e HO=F (tutta la storia) per il crack spread 3-2-1 della vista 0 (`crack` in data/ath.json): un
+      # future che manca dà i campi a null, check_fresh.js lo segnala come avviso (crackWarning)
       - name: Distanza dal massimo dei 3 anni (vista VIX)
         id: ath
         continue-on-error: true

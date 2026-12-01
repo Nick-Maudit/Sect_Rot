@@ -16,6 +16,19 @@ const DAY = 864e5;
 const age = (from, to) => Math.round((Date.parse(to) - Date.parse(from)) / DAY);
 export const MEMBERS_WARN = 14, MEMBERS_MAX = 45;
 
+/**
+ * Avviso (non errore) per il crack spread della vista 0 (dalla 1.14.0, `crack` di ath.json): è solo un riferimento, quindi
+ * un future mancante o fermo per una notte non fa fallire la corsa; l'app mostra «—». Stesso limite del petrolio.
+ * @returns {string|null}
+ */
+export function crackWarning(ath, B, maxAge = 4) {
+  if (!ath || ath.crack === undefined || !B) return null; // file scritto prima della 1.14.0: nessun controllo
+  const c = ath.crack;
+  if (!c || !c.asOf) return `ath.json: crack spread (RB=F, HO=F, CL=F) senza dati${c && c.why ? ` (${c.why})` : ''}`;
+  const a = age(c.asOf, B);
+  return a > maxAge ? `ath.json: crack spread fermo al ${c.asOf} (${a} giorni)` : null;
+}
+
 /** Avvisi (non errori) per le liste dei membri ferme da più di MEMBERS_WARN giorni e non oltre MEMBERS_MAX. */
 export function memberWarnings(indexMembers, today) {
   const out = [];
@@ -87,6 +100,7 @@ export function staleData(d, today) {
     const lim = d.athMaxAge || {};
     if (!d.ath || !Array.isArray(d.ath.markets)) out.push('ath.json: illeggibile o senza mercati');
     else for (const m of d.ath.markets) checks.push([`ath.json: ${m.id}`, m.stats ? m.stats.lastDate : null, B, lim[m.id] || 4]);
+    // crack spread 3-2-1 dei future (dalla 1.14.0): solo riferimento, quindi un avviso e non un errore (crackWarning)
   }
   // profilo dei volumi degli ultimi 12 mesi (dalla 1.11.0, `profiles` di ath_history.json): fetch_ath.js tiene il profilo
   // pubblicato quando lo strumento dei volumi non arriva e non fallisce mai per questo; qui, oltre lo stesso limite del
@@ -142,6 +156,7 @@ async function main() {
     emergingFed: em && em.series ? Object.fromEntries(Object.entries(em.series).filter(([, x]) => x.fred).map(([k, x]) => [k, x.fred])) : {},
   }, new Date().toISOString().slice(0, 10));
   for (const w of memberWarnings(indexMembers, new Date().toISOString().slice(0, 10))) console.log(`::warning::${w}`);
+  { const ath = read('ath.json'), bd = read('breadth.json'), cw = crackWarning(ath, bd && bd.asOf); if (cw) console.log(`::warning::${cw}`); }
   for (const p of problems) console.log(`::error::Dati non aggiornati: ${p}`);
   if (problems.length) process.exit(1);
   console.log('Dati aggiornati.');
