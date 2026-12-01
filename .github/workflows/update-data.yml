@@ -6,6 +6,8 @@ on:
     # ogni ora dalle 01:10 alle 06:10: Yahoo pubblica le chiusure USA a ore diverse della notte e GitHub fa partire
     # le corse programmate anche con ore di ritardo. Le corse di recupero si fermano subito se la seduta USA c'è già
     # (scripts/need_update.js, che ha lo stesso testo del cron in RECOVERY).
+    # 01/12/2026: dal 28/11 GitHub non faceva più partire le corse programmate; il file è stato risalvato (solo
+    # questo commento) per far registrare di nuovo gli orari. Se le corse si fermano ancora: workflow_dispatch a mano.
     - cron: "40 22 * * 1-5"
     - cron: "10 1-6 * * 2-6"
     - cron: "40 11 * * 2-6"
