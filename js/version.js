@@ -5,9 +5,10 @@
  * rompe qualcosa (regole, formati dei dati), la seconda per una funzione nuova, l'ultima per le correzioni. Prima della 1.0
  * lo schema era 0.vista.correzione.
  */
-export const VERSION = '1.14.0';
+export const VERSION = '1.14.1';
 export const RELEASE = '2026-12-01';
 export const NOTES = [
+  'Indici (vista 6): la lista dello STOXX Europe 600 viene dalla selection list pubblica di STOXX, la classifica mensile che segna i membri dell\'indice, al posto del file di iShares che non si scarica più; nei mesi di revisione (marzo, giugno, settembre, dicembre) la selection list non segna i membri, quindi la lista si aggiorna 8 volte l\'anno e i cambi straordinari possono arrivare con fino a circa due mesi di ritardo (detto nella nota del riquadro Situazione e nella guida)',
   'Massimi (vista 0): sotto la tabella il crack spread 3-2-1 dei future (benzina e gasolio contro il WTI, margine teorico delle raffinerie), solo come riferimento: valore di oggi, minigrafico dei 12 mesi, percentile nella storia dal 2000 e distanza dal massimo dei 12 mesi. Nel backtest non ha anticipato né il petrolio né i cali dell\'S&P 500 (spiegato nella guida)',
   'Note più corte in tutte le viste: definizioni, metodo e limiti in un bottone «i» accanto ai titoli (si apre al passaggio del mouse, al clic, al tocco o con Invio; si chiude con Esc o toccando fuori) e nella guida; in fondo a ogni vista una riga di fonti con le citazioni e il link alla nuova sezione «Fonti e note» della guida; guida rapida con viste, stati, glossario e comandi',
   'Nuova vista 0 Massimi (tasto 0, comando MASSIMI): la distanza dal massimo degli ultimi 3 anni, con grafico e profilo dei volumi, esce dalla vista 8 VIX; in più la linea del tempo dei massimi negli ultimi cali dell\'S&P 500 di almeno il 15% e in quello in corso, con l\'ordine tipico della ricerca. Solo descrizione, nessun segnale',

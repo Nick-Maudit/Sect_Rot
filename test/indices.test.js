@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { encodeDates, decodeDates, indexSeries, deltaEncode, deltaDecode, packIndex, unpackIndex } from '../js/indexdata.js';
-import { wikiColumn, cellText, PARSERS, parseNikkei, parseExsa, parseNasdaq, parseIShares, parseB3 } from '../scripts/lib/members.js';
+import { wikiColumn, cellText, PARSERS, parseNikkei, parseNasdaq, parseIShares, parseB3 } from '../scripts/lib/members.js';
 import { checkList, needsChart, clean, countDay, expand, pack, mergePrices, setCounts } from '../scripts/fetch_indices.js';
 import { parseCSV } from '../scripts/fetch_breadth.js';
 
@@ -82,12 +82,9 @@ test('tabelle di Wikipedia: colonna dei ticker', () => {
   assert.equal(wikiColumn('{|\n! A !! B\n|-\n| 1 || 2\n|}', /^Ticker$/), null);
 });
 
-test('CSV Nikkei, holdings EXSA e API Nasdaq', () => {
+test('CSV Nikkei e API Nasdaq', () => {
   const nk = new TextEncoder().encode('Date of Data,Code,Company Name\n"2026/09/30","1332","NISSUI"\n"2026/09/30","285A","KIOXIA"\n');
   assert.deepEqual(parseNikkei(nk), ['1332.T', '285A.T']);
-  const exsa = 'Fondsname\n\nEmittententicker,Name,Anlageklasse,Börse\n"ASML","ASML","Aktien","Euronext Amsterdam"\n"BT.A","BT","Aktien","London Stock Exchange"\n"EUR","Euro","Cash","-"\n';
-  assert.deepEqual(parseExsa(exsa, parseCSV), ['ASML.AS', 'BT-A.L']);
-  assert.equal(parseExsa(exsa.replace('Euronext Amsterdam', 'Borsa Nuova'), parseCSV), null);
   assert.deepEqual(parseNasdaq({ data: { data: { rows: [{ symbol: 'AAPL' }, { symbol: 'BRK.B' }] } } }), ['AAPL', 'BRK-B']);
   assert.equal(parseNasdaq({}), null);
 });

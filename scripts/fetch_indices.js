@@ -21,7 +21,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fetchDaily, parse, mapLimit } from './lib/yahoo.js';
-import { SOURCES, PARSERS, parseNikkei, parseExsa, parseNasdaq, parseIShares, parseB3, checkList, nextList } from './lib/members.js';
+import { SOURCES, PARSERS, parseNikkei, parseNasdaq, parseIShares, parseB3, checkList, nextList, loadSelectionList } from './lib/members.js';
 import { parseCSV } from './fetch_breadth.js';
 import { encodeRLE, expandRLE } from '../js/signals.js';
 import { decodeDates, encodeDates, unpackIndex, packIndex } from '../js/indexdata.js';
@@ -47,11 +47,25 @@ async function get(url, headers = {}, binary = false) {
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
   return binary ? Buffer.from(await r.arrayBuffer()) : r.text();
 }
-async function fetchList(k) {
+// Yahoo ha una chiusura negli ultimi 10 giorni? (simboli nuovi dello STOXX 600 ricavati dalla selection list)
+async function hasPrices(s, today) {
+  try {
+    const r = await fetchDaily(s, { range: '1mo', raw: true });
+    return !!(r && r.dates.length && days(r.dates.at(-1), today) <= 10);
+  } catch { return false; }
+}
+// Lista di un indice: un array di simboli, oppure {list, meta} quando la lista porta altri campi (STOXX 600)
+async function fetchList(k, prev, today) {
   const src = SOURCES[k];
+  if (src.kind === 'stoxx-sl') {
+    const exc = readJSON(path.join(ROOT, 'config', src.exc), { ric: {} }).ric;
+    const r = await loadSelectionList({ sym: src.sl, today, prev, exc, get: (u) => get(u), hasPrices: (s) => hasPrices(s, today), expect: src.members });
+    console.log(`${k}: ${r.meta.source}, ${r.list.length} simboli (${r.url})`);
+    for (const w of r.warnings) console.log(`::warning::${k}: ${w}`);
+    return r;
+  }
   if (src.wiki) return PARSERS[k](await get(`https://en.wikipedia.org/w/index.php?title=${src.wiki}&action=raw`));
   if (src.kind === 'nikkei') return parseNikkei(await get(src.url, {}, true));
-  if (src.kind === 'exsa') return parseExsa(await get(src.url), parseCSV);
   if (src.kind === 'nasdaq') return parseNasdaq(JSON.parse(await get(src.url, src.headers)));
   if (src.kind === 'ishares') return parseIShares(await get(src.url), parseCSV, !!src.foreign);
   if (src.kind === 'b3') return parseB3(JSON.parse(await get(src.url)));
@@ -59,12 +73,13 @@ async function fetchList(k) {
 }
 // checkList e nextList stanno in scripts/lib/members.js (le usano anche le industrie, scripts/fetch_industries.js)
 export { checkList };
-async function loadMembers(k, today) {
+export async function loadMembers(k, today) {
   const file = path.join(DATA, 'index_members', k + '.json');
   const prev = readJSON(file, null);
   let r = null;
   try {
-    r = nextList(await fetchList(k), prev, SOURCES[k], today, { index: k });
+    const got = await fetchList(k, prev, today);
+    r = Array.isArray(got) || got == null ? nextList(got, prev, SOURCES[k], today, { index: k }) : nextList(got.list, prev, SOURCES[k], today, { index: k }, got.meta);
   } catch (e) {
     console.log(`::warning::${k}: lista non disponibile (${e.message}), tengo l'ultima buona`);
   }
