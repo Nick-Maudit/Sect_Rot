@@ -1,5 +1,5 @@
 {
- "generated": "2026-12-02T17:50:40.097Z",
+ "generated": "2026-12-02T22:39:00.884Z",
  "method": "Riferimento: massimo di chiusura degli ultimi 3 anni (dalla stessa data di 3 anni prima dell'ultima seduta), dalla serie di Yahoo, solo prezzo, nella valuta di quotazione; distanza = ultima chiusura / massimo − 1; giorni di calendario dal massimo all'ultima seduta; calo massimo = minimo di chiusura dopo il massimo (non calcolato se una chiusura è ≤ 0); ath = massimo di chiusura dall'inizio della serie.",
  "asOf": "2026-12-02",
  "missing": [
@@ -148,23 +148,23 @@
    "kind": "indice, solo prezzo",
    "stats": {
     "start": "1985-10-01",
-    "from": "2023-12-01",
-    "last": 27523.7695,
-    "lastDate": "2026-12-01",
+    "from": "2023-12-02",
+    "last": 27367.5547,
+    "lastDate": "2026-12-02",
     "ref": 31224.4707,
     "refDate": "2026-10-06",
-    "distPct": -11.85,
-    "days": 56,
+    "distPct": -12.35,
+    "days": 57,
     "cycleLow": 25028.9805,
     "cycleLowDate": "2026-11-20",
     "cycleLowPct": -19.84,
-    "fromLowPct": 9.97,
+    "fromLowPct": 9.34,
     "belowZero": null,
     "intradayRef": 31361.3691,
     "intradayRefDate": "2026-10-06",
     "ath": 31224.4707,
     "athDate": "2026-10-06",
-    "athDistPct": -11.85
+    "athDistPct": -12.35
    }
   },
   {
@@ -174,23 +174,23 @@
    "kind": "indice, solo prezzo",
    "stats": {
     "start": "1927-12-30",
-    "from": "2023-12-01",
-    "last": 7404.2002,
-    "lastDate": "2026-12-01",
+    "from": "2023-12-02",
+    "last": 7401.2598,
+    "lastDate": "2026-12-02",
     "ref": 7818.9302,
     "refDate": "2026-10-06",
-    "distPct": -5.3,
-    "days": 56,
+    "distPct": -5.34,
+    "days": 57,
     "cycleLow": 6910.3901,
     "cycleLowDate": "2026-11-20",
     "cycleLowPct": -11.62,
-    "fromLowPct": 7.15,
+    "fromLowPct": 7.1,
     "belowZero": null,
     "intradayRef": 7844.52,
     "intradayRefDate": "2026-10-06",
     "ath": 7818.9302,
     "athDate": "2026-10-06",
-    "athDistPct": -5.3
+    "athDistPct": -5.34
    }
   },
   {
@@ -201,23 +201,23 @@
    "note": "ETF iShares dei semiconduttori, senza i dividendi (la differenza è minima).",
    "stats": {
     "start": "2001-07-13",
-    "from": "2023-12-01",
-    "last": 144.86,
-    "lastDate": "2026-12-01",
+    "from": "2023-12-02",
+    "last": 141.16,
+    "lastDate": "2026-12-02",
     "ref": 218.3367,
     "refDate": "2026-06-22",
-    "distPct": -33.65,
-    "days": 162,
+    "distPct": -35.35,
+    "days": 163,
     "cycleLow": 123.4,
     "cycleLowDate": "2026-11-20",
     "cycleLowPct": -43.48,
-    "fromLowPct": 17.39,
+    "fromLowPct": 14.39,
     "belowZero": null,
     "intradayRef": 218.65,
     "intradayRefDate": "2026-06-22",
     "ath": 218.3367,
     "athDate": "2026-06-22",
-    "athDistPct": -33.65
+    "athDistPct": -35.35
    }
   },
   {
