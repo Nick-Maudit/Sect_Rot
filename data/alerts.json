@@ -1,5 +1,5 @@
 {
- "checkedThrough": "2026-11-30",
+ "checkedThrough": "2026-12-01",
  "thresholds": {
   "XLK": 6,
   "XLC": 5,
@@ -16,7 +16,7 @@
  },
  "industries": {
   "SOXX": {
-   "checkedThrough": "2026-11-30"
+   "checkedThrough": "2026-12-01"
   }
  },
  "log": [
