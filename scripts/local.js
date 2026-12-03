@@ -35,6 +35,7 @@ export const STEPS = [
   { id: 'emerging', name: 'Cambi ed emergenti', script: 'scripts/fetch_emerging.js' },
   { id: 'vix', name: 'VIX', script: 'scripts/fetch_vix.js' },
   { id: 'ath', name: 'Massimi dei 3 anni', script: 'scripts/fetch_ath.js' },
+  { id: 'flows', name: 'Flussi e derivati (volumi, put/call, opzioni)', script: 'scripts/fetch_flows.js' },
   { id: 'breadth', name: 'Breadth dei settori S&P 500', script: 'scripts/fetch_breadth.js' },
   { id: 'industries', name: 'Industrie (SOXX)', script: 'scripts/fetch_industries.js' },
   { id: 'indices', name: 'Breadth degli indici', script: 'scripts/fetch_indices.js', slow: true },
