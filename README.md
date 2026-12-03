@@ -364,6 +364,19 @@ Direzione, velocità e distanza seguono le convenzioni JdK: gradi bussola sull'u
   - `macro`: universi in dollari su calendario NYSE, come `global` ma con benchmark sintetici calcolati nella pipeline: `"synthetic": "cpi"` (serie FRED a gradini dal giorno di pubblicazione, `source` = id FRED) e `"synthetic": "inverse"` (inverso di una serie Yahoo, `source` = simbolo).
 - Livelli blu e parametri degli stati: `config/thresholds.json`, usato sia dall'app sia dagli alert. I livelli degli indici sono in `config/indices.json` (i parametri restano quelli di `config/thresholds.json`).
 
+## Versione locale (sul tuo PC)
+L'app gira anche senza GitHub: gli script scaricano i dati sul tuo computer e un piccolo server locale apre l'app nel browser. Serve solo [Node.js](https://nodejs.org) 20 o più recente (versione LTS), nessun pacchetto da installare.
+
+- **Windows**: doppio clic su `avvia.bat`. **macOS / Linux**: `./avvia.sh`. Oppure, in ogni sistema, `npm start`.
+- All'avvio i dati si aggiornano solo se manca l'ultima seduta USA chiusa (qualche minuto: circa 500 titoli S&P 500 e 4.600 titoli degli indici), poi l'app si apre su `http://localhost:8080/`. La finestra del terminale resta aperta finché usi l'app.
+- Opzioni: `--aggiorna` (scarica comunque), `--no-dati` (apre subito con i dati che ci sono, anche `npm run local`), `--rapido` (salta la breadth degli indici, la parte più lenta), `--solo-dati` (aggiorna ed esce: per l'Utilità di pianificazione di Windows o cron), `--porta 9000`, `--no-browser`.
+- Nell'app, in versione locale:
+  - **Aggiorna dati** nell'intestazione scarica l'ultima seduta senza chiudere l'app; a fine corsa il pulsante diventa **Ricarica**.
+  - **Salva nel file** sotto il livello blu (vista 4 Settore e pagina Indici) scrive i livelli cambiati in `config/thresholds.json` o `config/indices.json`, cambiando solo quei numeri. Da lì valgono per tutti i browser e per il registro degli alert.
+- Il server ascolta solo su `127.0.0.1`: nessun altro computer lo raggiunge, e accetta modifiche ai file solo dall'app aperta su di lui.
+- Alert: `data/alerts.json` registra zone blu, trigger e segnali falliti; Telegram parte solo se imposti le variabili d'ambiente `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`.
+- Dati: le fonti sono le stesse della Action (Yahoo, FRED, Cboe, Wikipedia, iShares…). Se una fonte non risponde, quel file resta quello di prima e il terminale lo segnala.
+
 ## Sviluppo locale
 ```bash
 node scripts/fetch_data.js      # prezzi (Node 20+)

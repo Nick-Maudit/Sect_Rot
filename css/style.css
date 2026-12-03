@@ -402,6 +402,7 @@ kbd { font: 600 11px var(--f-mono); color: #000; background: var(--amber); paddi
 button.mini { background: var(--bg); border: 1px solid var(--rule); color: var(--ink-2); font: 600 11px var(--f-mono); padding: 3px 9px; cursor: pointer; justify-self: start; }
 button.mini:hover { color: var(--amber); border-color: var(--amber); }
 .blue-box { display: grid; gap: 8px; }
+.local-save { display: grid; gap: 4px; justify-items: start; border-top: 1px dashed var(--rule); padding-top: 8px; }
 .blue-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .stepper { display: inline-flex; align-items: center; border: 1px solid var(--blue); }
 .stepper button { background: var(--bg); border: 0; color: var(--blue); width: 28px; height: 26px; cursor: pointer; font: 600 15px var(--f-mono); }

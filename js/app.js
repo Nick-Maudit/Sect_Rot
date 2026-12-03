@@ -8,6 +8,7 @@ import { createEmerging } from './emerging-view.js';
 import { createVix } from './vix-view.js';
 import { createAth } from './ath-view.js';
 import { VERSION, RELEASE, NOTES } from './version.js';
+import { isLocal, startUpdate, updateStatus } from './local.js';
 import { priceMetrics, priceDrawdown, copiedAt } from './metrics.js';
 import { drawRRG, nearestHead, SIZE } from './rrg-chart.js';
 import { drawPerf } from './perf-chart.js';
@@ -1072,3 +1073,38 @@ function bind() {
     cmdErrTimer = setTimeout(() => { $('cmdForm').classList.remove('err'); setPlaceholder(); }, 4000);
   };
 }
+
+// ---------- versione locale (scripts/local.js) ----------
+// Pulsante «Aggiorna dati»: il server locale lancia gli script di scaricamento; a fine corsa la pagina si ricarica
+// con i dati nuovi. Su GitHub Pages /api/local non esiste e il pulsante resta nascosto.
+isLocal().then((local) => {
+  if (!local) return;
+  const btn = $('updBtn');
+  btn.hidden = false;
+  let timer = null;
+  const show = (j) => {
+    const steps = j.steps || [], done = steps.filter((x) => x.status !== 'pending' && x.status !== 'running').length;
+    const cur = steps.find((x) => x.status === 'running');
+    if (j.running) {
+      btn.textContent = `Aggiorno ${done + 1}/${steps.length}…`;
+      btn.title = cur ? `In corso: ${cur.name}` : 'Aggiornamento in corso';
+      btn.disabled = true;
+      return true;
+    }
+    if (j.finishedAt) {
+      const bad = steps.filter((x) => x.status === 'error');
+      btn.textContent = bad.length ? `Ricarica (${bad.length} errori)` : 'Ricarica';
+      btn.title = bad.length ? `Non aggiornati: ${bad.map((x) => x.name).join(', ')}. Restano i dati di prima per quei file.` : 'Dati aggiornati: ricarica la pagina per vederli';
+      btn.disabled = false;
+      btn.onclick = () => location.reload();
+    }
+    return false;
+  };
+  const poll = () => updateStatus().then((j) => { if (!show(j)) { clearInterval(timer); timer = null; } }).catch(() => {});
+  btn.onclick = () => {
+    btn.disabled = true;
+    startUpdate().then(() => { if (!timer) timer = setInterval(poll, 3000); poll(); }).catch((e) => { btn.disabled = false; btn.title = `Non partito: ${e.message}`; });
+  };
+  // un aggiornamento già in corso (lanciato da un'altra scheda o all'avvio)
+  updateStatus().then((j) => { if (j.running) { show(j); timer = setInterval(poll, 3000); } }).catch(() => {});
+});

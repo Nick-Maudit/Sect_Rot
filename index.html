@@ -75,6 +75,7 @@
     </form>
     <span class="clock" id="clock"></span>
     <span class="tools">
+      <button type="button" class="tool" id="updBtn" hidden title="Versione locale: scarica sul tuo PC i dati dell'ultima seduta (qualche minuto)">Aggiorna dati</button>
       <button type="button" class="tool" id="helpBtn" aria-haspopup="dialog" title="Guida e scorciatoie (tasto ?)">? Guida</button>
       <button type="button" class="tool" id="cvdBtn" aria-pressed="false" title="Colori per daltonici: su/giù in blu/rosso">CVD</button>
       <button type="button" class="tool theme-sw" id="themeBtn" role="switch" aria-checked="false" aria-label="Tema chiaro" title="Tema chiaro: fondo bianco, stessi colori per i dati"><span class="sw" aria-hidden="true"></span>Chiaro</button>
@@ -375,7 +376,11 @@
             </div>
             <p class="note" id="blueSrc"></p>
             <p class="note" id="blueInfo"></p>
-            <p class="note">Vale solo in questo browser.</p>
+            <p class="note" id="blueScope">Vale solo in questo browser.</p>
+            <div class="local-save" id="blueLocal" hidden>
+              <button type="button" class="mini" id="blueSave">Salva nel file</button>
+              <p class="note" id="blueSaveMsg"></p>
+            </div>
             <details class="owner">
               <summary>Per chi gestisce il repository</summary>
               <p class="note">Gli alert Telegram usano config/thresholds.json del repository. Per portarci i livelli provati qui:</p>
@@ -644,7 +649,11 @@
             </div>
             <p class="note" id="ixBlueSrc"></p>
             <p class="note" id="ixBlueInfo"></p>
-            <p class="note">Vale solo in questo browser.</p>
+            <p class="note" id="ixBlueScope">Vale solo in questo browser.</p>
+            <div class="local-save" id="ixBlueLocal" hidden>
+              <button type="button" class="mini" id="ixBlueSave">Salva nel file</button>
+              <p class="note" id="ixBlueSaveMsg"></p>
+            </div>
           </div>
         </div>
         <div class="panel">

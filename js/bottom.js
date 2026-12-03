@@ -4,6 +4,7 @@
  * breadth.json (titoli sopra le medie), breadth_latest.json (fotografia per titolo),
  * config/thresholds.json (livelli blu e parametri), alerts.json (invii Telegram).
  */
+import { isLocal, saveBlueLevels } from './local.js';
 import { breadthSeries, priceSeries, runMachine, forward, worstWithin, offReasons, approachSeries, explainState, signalContext, median, DEFAULT_PARAMS, STATES, SECTOR_KEYS } from './signals.js';
 import { weeklyIndices } from './engine.js';
 import { drawSector } from './sector-chart.js';
@@ -94,6 +95,7 @@ export function createBottom(ctx) {
     range: ['3A', '10A', 'MAX'].includes(store.get('range')) ? store.get('range') : '3A', mapFocus: null, mapWeek: null, zoom: store.get('bmZoom', false) === true,
   };
   const cache = new Map();
+  let local = false; // versione locale con scripts/local.js (si scopre dopo l'avvio)
   // livelli blu salvati nel browser: solo settori noti e interi da 0 a 60
   function validBlue(v) {
     return Object.fromEntries(Object.entries(v && typeof v === 'object' ? v : {})
@@ -476,6 +478,7 @@ export function createBottom(ctx) {
       : isInd(s) ? `Livello di default di ${esc(ICFG[s].blueSource)}. Con ${n} titoli il ${config.blue[s]}% vuol dire ${Math.floor((config.blue[s] * n) / 100) === 0 ? 'nessun titolo' : `al massimo ${titoli(Math.floor((config.blue[s] * n) / 100))}`} sopra la media a 200 sedute.`
         : 'Livello di default: tabella «200 LEVEL SETTORI» di Massimo Rea (quant-rea).'; // regole dell'app: guida, «Stati»
     $('blueReset').hidden = !changed(s);
+    renderLocalSave();
     // la configurazione copiata prima non vale più: si toglie il messaggio e il testo vecchio
     $('copyMsg').textContent = ''; $('cfgText').hidden = true;
     // situazione
@@ -580,6 +583,29 @@ export function createBottom(ctx) {
     const diff = Object.fromEntries(Object.entries(st.blue).filter(([k, v]) => v !== config.blue[k]));
     store.set('blue', diff);
   }
+  // versione locale (scripts/local.js): i livelli cambiati si scrivono in config/thresholds.json
+  isLocal().then((v) => { local = v; if (v) { $('blueScope').textContent = 'Vale in questo browser finché non lo salvi nel file config/thresholds.json (usato anche dagli alert).'; renderLocalSave(); } });
+  function blueDiff() { return Object.fromEntries(Object.entries(st.blue).filter(([k, v]) => v !== config.blue[k])); }
+  function renderLocalSave(msg) {
+    const diff = blueDiff(), keys = Object.keys(diff);
+    $('blueLocal').hidden = !local || (!keys.length && !msg);
+    $('blueSave').hidden = !keys.length;
+    $('blueSave').textContent = keys.length > 1 ? `Salva ${keys.length} livelli nel file` : 'Salva nel file';
+    $('blueSaveMsg').textContent = msg || (keys.length ? `Da salvare: ${keys.map((k) => `${k} ${diff[k]}%`).join(', ')}` : '');
+  }
+  async function saveToFile() {
+    const diff = blueDiff();
+    $('blueSave').disabled = true;
+    try {
+      await saveBlueLevels('thresholds', diff);
+      Object.assign(config.blue, diff);
+      saveBlue();
+      renderSector();
+      renderLocalSave(`Salvato in config/thresholds.json: ${Object.entries(diff).map(([k, v]) => `${k} ${v}%`).join(', ')}.`);
+    } catch (e) {
+      renderLocalSave(`Non salvato: ${e.message}`);
+    } finally { $('blueSave').disabled = false; }
+  }
   function configText() {
     return JSON.stringify({ ...config, blue: { ...st.blue } }, null, 2);
   }
@@ -626,6 +652,7 @@ export function createBottom(ctx) {
     $('blueMinus').onclick = () => setBlue(-1);
     $('bluePlus').onclick = () => setBlue(+1);
     $('blueReset').onclick = () => { st.blue[st.sector] = config.blue[st.sector]; saveBlue(); renderSector(); };
+    $('blueSave').onclick = saveToFile;
     // un pulsante del periodo, anche quello già scelto, toglie lo zoom
     document.querySelectorAll('#rangeSeg button').forEach((b) => b.onclick = () => { st.range = b.dataset.range; store.set('range', st.range); zoom.reset(); renderSector(); });
     zoom = zoomGroup('sec', {
