@@ -14,7 +14,7 @@ import {
   walkForwardLevel, stockFloorLevel, triggerOutcomes, summarize, baseline, clusterEpisodes,
   realizedVol, downsideVol, lastPercentile, corrBeta, corrMatrix, avgCorrSeries, maxDrawdown,
   relVolume, upDownVolume, zLast, smaTail,
-  relativeRanking, ratioSeries, ratioRegime, breadthJumps, dispersionSeries, corrDrop, chaikinMoneyFlow, etfFlows,
+  relativeRanking, ratioSeries, ratioRegime, breadthJumps, dispersionSeries, corrDrop, chaikinMoneyFlow, etfFlows, pcWindows,
 } from './analytics.js';
 import { esc, fmt, sgnP, pct, dIT } from './format.js';
 
@@ -54,6 +54,8 @@ export function createAnalysis(ctx) {
     win: [21, 63, 126].includes(store.get('anWin')) ? store.get('anWin') : 63,
     volSel: SECTOR_KEYS.includes(store.get('anVolSel')) ? store.get('anVolSel') : 'ALL',
     volRange: ['1A', '3A', '10A', 'MAX'].includes(store.get('anVolRange')) ? store.get('anVolRange') : '3A',
+    pcM: store.get('anPcM') === 'oi' ? 'oi' : 'vol',
+    pcSel: Array.isArray(store.get('anPcSel')) ? store.get('anPcSel').filter((k) => PC_KEYS.includes(k)) : [],
   };
   let hilo = null, hiloLoad = null, hiloDone = false;
   const btCache = new Map();
@@ -299,6 +301,7 @@ export function createAnalysis(ctx) {
         <td class="num r">${o.iv == null ? '—' : fmt(o.iv) + '%'}</td><td class="num r">${o.prem == null ? '—' : (o.prem > 0 ? '+' : '') + fmt(o.prem)}</td><td class="num r">${fmt(o.pcv, 2)}</td><td class="num r">${fmt(o.pco, 2)}</td>
         <td class="small">${o.flags.length ? o.flags.map((f) => `<span class="flag">${esc(f)}</span>`).join(' ') : '<span class="muted">—</span>'}</td></tr>`).join('') + '</tbody>';
     renderSpdr();
+    renderPcSectors();
     const nHist = Math.max(0, ...rows.map((o) => o.n));
     $('anOptNote').textContent = O ? `Le opzioni sono una fotografia di ogni aggiornamento: ${nHist} ${nHist === 1 ? 'seduta' : 'sedute'} di storia finora. I confronti con la storia (percentile dell'implicita, put/call estremo) si accendono dopo 20 sedute e diventano affidabili dopo circa un anno.` : 'Opzioni degli ETF non disponibili: Yahoo non ha risposto alla richiesta delle catene di opzioni.';
     // put/call del mercato (Cboe)
@@ -315,6 +318,49 @@ export function createAnalysis(ctx) {
     $('anPcrMeta').textContent = `Cboe · ${P.dates.length} sedute dal ${dIT(P.dates[0])} al ${dIT(P.dates.at(-1))} · linea: put/call delle azioni, media a 10 sedute`;
   }
 
+  // put/call settore per settore: ultimo, media 1 mese, 3 mesi e tutta la storia, massimo; filtro sui settori
+  function renderPcSectors() {
+    const O = flows && flows.options && flows.options.series;
+    const key = st.pcM === 'oi' ? 'pcOI' : 'pcVol';
+    document.querySelectorAll('#anPcM button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.m === st.pcM)));
+    const avail = PC_KEYS.filter((k) => O && O[k] && O[k][key]);
+    $('anPcSel').innerHTML = ['ALL', ...PC_KEYS.filter((k) => k !== 'SPY')].map((k) => `<button type="button" data-k="${k}" aria-pressed="${k === 'ALL' ? !st.pcSel.length : st.pcSel.includes(k)}"${k !== 'ALL' && !avail.includes(k) ? ' disabled' : ''}>${k === 'ALL' ? 'Tutti' : k}</button>`).join('');
+    $('anPcSel').querySelectorAll('button').forEach((b) => b.onclick = () => {
+      const k = b.dataset.k;
+      st.pcSel = k === 'ALL' ? [] : st.pcSel.includes(k) ? st.pcSel.filter((x) => x !== k) : [...st.pcSel, k];
+      store.set('anPcSel', st.pcSel); renderPcSectors();
+    });
+    if (!avail.length) {
+      $('anPcSec').innerHTML = ''; $('anPcSecLine').innerHTML = '';
+      $('anPcSecNote').textContent = 'Put/call degli ETF non ancora disponibile: si crea dalle catene di opzioni di Yahoo al primo Aggiorna dati.';
+      return;
+    }
+    const W = Object.fromEntries(avail.map((k) => [k, pcWindows(O[k].dates, O[k][key])]));
+    const spy = W.SPY;
+    const shown = (st.pcSel.length ? st.pcSel.filter((k) => avail.includes(k)) : avail.filter((k) => k !== 'SPY'));
+    const rows = shown.filter((k) => W[k]).sort((a, b) => W[b].win[21].m - W[a].win[21].m);
+    if (spy) rows.push('SPY');
+    const cell = (x, w) => (x.win[w].full ? fmt(x.win[w].m, 2) : `${fmt(x.win[w].m, 2)}<sup class="muted" title="Solo ${x.win[w].n} sedute di storia su ${w}">${x.win[w].n}</sup>`);
+    const rel = (x) => { if (!spy || x === spy) return ''; const d = Math.round((x.win[21].m - spy.win[21].m) * 100) / 100 || 0; return (d > 0 ? '+' : '') + fmt(d, 2); };
+    $('anPcSec').innerHTML = `<thead><tr><th>ETF</th><th class="r">Ultimo</th><th class="r" title="Media delle ultime 21 sedute">Media 1M</th><th class="r" title="Media 1 mese meno quella di SPY: positivo = più protezione del mercato">1M vs SPY</th><th class="r" title="Media delle ultime 63 sedute">Media 3M</th><th class="r" title="Media di tutta la storia scaricata">Media totale</th><th class="r" title="Massimo di tutta la storia scaricata">Massimo</th><th class="r" title="Quota della storia con un put/call più basso dell'ultimo">Ultimo nella storia</th><th class="r">Sedute</th></tr></thead><tbody>`
+      + rows.map((k) => {
+        const x = W[k];
+        const hot = x.pct != null && x.pct >= 90 ? ' hot' : x.pct != null && x.pct <= 10 ? ' cool' : '';
+        return `<tr class="${k === 'SPY' ? 'bench' : ''}"><td><span class="sym">${k}</span> <span class="muted">${esc(NAMES[k] || '')}</span></td><td class="num r${hot}">${fmt(x.last, 2)}</td><td class="num r">${cell(x, 21)}</td><td class="num r">${rel(x)}</td><td class="num r">${cell(x, 63)}</td><td class="num r">${fmt(x.mAll, 2)}</td><td class="num r">${fmt(x.max, 2)} <span class="muted small">${dIT(x.maxDate)}</span></td><td class="num r">${x.pct == null ? '<span class="muted">da 20 sedute</span>' : Math.round(x.pct) + '° perc.'}</td><td class="num r">${x.nAll}</td></tr>`;
+      }).join('') + '</tbody>';
+    // grafico: media a 5 sedute dei settori scelti (con «Tutti»: il put/call a 1 mese più alto e il più basso) contro SPY
+    const pick = st.pcSel.length ? rows.filter((k) => k !== 'SPY').slice(0, 5) : [rows[0], rows[rows.length - (spy ? 2 : 1)]].filter((k, i, a) => k && k !== 'SPY' && a.indexOf(k) === i);
+    const cal = [...new Set([...pick, 'SPY'].filter((k) => O[k]).flatMap((k) => O[k].dates))].sort();
+    const sm = (k) => { const pos = new Map(O[k].dates.map((d, i) => [d, i])); const a = cal.map((d) => (pos.has(d) ? O[k][key][pos.get(d)] : null)); return a.map((_, i) => { const v = a.slice(Math.max(0, i - 4), i + 1).filter((y) => y != null); return a[i] == null || !v.length ? null : v.reduce((s2, y) => s2 + y, 0) / v.length; }); };
+    const series = [...pick.map((k, i) => ({ vals: sm(k), cls: ['ln', 'ln3', 'ln4', 'ln5', 'ln6'][i], label: k })), ...(O.SPY ? [{ vals: sm('SPY'), cls: 'ln2', label: 'SPY' }] : [])];
+    $('anPcSecLine').innerHTML = cal.length >= 2 ? lineSVG(cal, series, { fmt: (v) => fmt(v, 2) }) : '<p class="note">Il grafico compare dalla seconda seduta di storia.</p>';
+    const nMax = Math.max(...avail.map((k) => (W[k] ? W[k].nAll : 0)));
+    const first = Math.min(...avail.map((k) => O[k].dates[0]).filter(Boolean).map((d) => Date.parse(d))), firstD = new Date(first).toISOString().slice(0, 10);
+    $('anPcSecNote').innerHTML = `Put/call ${st.pcM === 'oi' ? "dell'open interest (posizioni aperte)" : 'dei volumi (contratti scambiati nella seduta)'} delle opzioni di ogni ETF, prima scadenza e quella a circa un mese. `
+      + `Storia disponibile: <b>${nMax} ${nMax === 1 ? 'seduta' : 'sedute'}</b> dal ${dIT(firstD)}. Non esiste una storia gratuita del put/call per singolo ETF: si accumula una seduta a ogni <b>Aggiorna dati</b>, quindi la media a 1 mese è completa dopo 21 sedute, quella a 3 mesi dopo 63, e «totale» e «massimo» valgono sulla storia raccolta fin lì. Il numerino accanto a una media indica quante sedute contiene quando la finestra non è ancora piena. `
+      + `Lettura: put/call alto = molte put, cioè protezione o scommesse al ribasso (a livelli estremi spesso contrarian, vicino ai minimi); basso = compiacenza.`;
+  }
+
   // flussi netti degli ETF SPDR (quote in circolazione × NAV, SSGA)
   function renderSpdr() {
     const F = flows && flows.spdr && flows.spdr.series;
@@ -329,6 +375,7 @@ export function createAnalysis(ctx) {
   }
 
   function bind() {
+    document.querySelectorAll('#anPcM button').forEach((b) => b.onclick = () => { st.pcM = b.dataset.m; store.set('anPcM', st.pcM); renderPcSectors(); });
     document.querySelectorAll('#anVolRange button').forEach((b) => b.onclick = () => { st.volRange = b.dataset.r; store.set('anVolRange', st.volRange); renderVol(); });
     document.querySelectorAll('#anH button').forEach((b) => b.onclick = () => { st.h = b.dataset.h; store.set('anH', st.h); press('#anH', 'h', st.h); renderBacktest(); });
     document.querySelectorAll('#anWin button').forEach((b) => b.onclick = () => { st.win = +b.dataset.w; store.set('anWin', st.win); press('#anWin', 'w', String(st.win)); renderRisk(); });
@@ -339,6 +386,7 @@ export function createAnalysis(ctx) {
   return { render };
 }
 
+const PC_KEYS = ['XLK', 'XLC', 'XLY', 'XLP', 'XLE', 'XLF', 'XLV', 'XLI', 'XLB', 'XLRE', 'XLU', 'SOXX', 'SPY'];
 const winLabel = (w) => ({ 21: '1M', 63: '3M', 126: '6M' }[w] || `${w}g`);
 
 // Linee in SVG (larghezza fluida): series = [{vals, cls, label}] oppure un solo array; asse delle date agli estremi

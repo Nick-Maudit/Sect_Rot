@@ -1130,3 +1130,8 @@ th .info { margin-left: 3px; vertical-align: 0; }
 .anline .lg.ln2 { fill: var(--blue-light); }
 .flag.up { background: var(--q-lead); }
 .seg.sel-wrap { display: flex; flex-wrap: wrap; margin: 4px 0 8px; }
+.anline .ln3, .anline .ln4, .anline .ln5, .anline .ln6 { fill: none; stroke-width: 1.3; vector-effect: non-scaling-stroke; }
+.anline .ln3 { stroke: var(--q-lead); } .anline .dot.ln3, .anline .lg.ln3 { fill: var(--q-lead); }
+.anline .ln4 { stroke: var(--q-imp); } .anline .dot.ln4, .anline .lg.ln4 { fill: var(--q-imp); }
+.anline .ln5 { stroke: var(--q-lag); } .anline .dot.ln5, .anline .lg.ln5 { fill: var(--q-lag); }
+.anline .ln6 { stroke: var(--ink-2); } .anline .dot.ln6, .anline .lg.ln6 { fill: var(--ink-2); }

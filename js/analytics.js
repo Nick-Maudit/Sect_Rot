@@ -397,3 +397,23 @@ export function etfFlows(s) {
   const f4 = weeks.slice(-4).reduce((a, x) => a + x.f, 0);
   return { asOf: s.dates[s.dates.length - 1], week: last.f, weekEnd: last.d, f4, f4pct: aum ? (100 * f4) / aum : null, avg20: m, z: sd ? (last.f - m) / sd : null, aum, weeks };
 }
+
+// ---------- put/call per settore ----------
+
+/**
+ * Put/call di un ETF su più finestre: ultimo valore, media delle ultime 21 e 63 sedute con un dato, media e massimo di
+ * tutta la storia disponibile, posizione dell'ultimo valore nella storia. n* = sedute davvero usate (la storia delle
+ * opzioni cresce di una seduta a ogni aggiornamento, quindi all'inizio le finestre sono incomplete).
+ */
+export function pcWindows(dates, vals, wins = [21, 63]) {
+  const pts = dates.map((d, i) => [d, vals[i]]).filter(([, v]) => v != null && Number.isFinite(v));
+  if (!pts.length) return null;
+  const mean = (a) => a.reduce((s, [, v]) => s + v, 0) / a.length;
+  const out = { last: pts[pts.length - 1][1], lastDate: pts[pts.length - 1][0], nAll: pts.length, mAll: mean(pts), win: {} };
+  for (const w of wins) { const a = pts.slice(-w); out.win[w] = { m: mean(a), n: a.length, full: a.length >= w }; }
+  let mx = pts[0];
+  for (const p of pts) if (p[1] >= mx[1]) mx = p;
+  out.max = mx[1]; out.maxDate = mx[0];
+  out.pct = pts.length >= 20 ? (100 * pts.filter(([, v]) => v < out.last).length) / (pts.length - 1 || 1) : null;
+  return out;
+}

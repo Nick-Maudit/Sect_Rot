@@ -114,3 +114,21 @@ test('nuovi massimi e minimi a 52 settimane e unione con il file precedente', ()
   assert.equal(m2.asOf, dates[259]);
   assert.deepEqual(m2.series.XLK.nh, [1, 1]);
 });
+
+test('put/call per finestre: storia incompleta, media totale e massimo', async () => {
+  const { pcWindows } = await import('../js/analytics.js');
+  const dates = Array.from({ length: 30 }, (_, i) => `2026-01-${String(i + 1).padStart(2, '0')}`);
+  const vals = dates.map((_, i) => (i === 10 ? 3 : i === 5 ? null : 1 + (i % 2) * 0.5));
+  const w = pcWindows(dates, vals);
+  assert.equal(w.nAll, 29);
+  assert.equal(w.win[21].n, 21);
+  assert.equal(w.win[21].full, true);
+  assert.equal(w.win[63].n, 29);
+  assert.equal(w.win[63].full, false);
+  assert.equal(w.max, 3);
+  assert.equal(w.maxDate, '2026-01-11');
+  assert.equal(w.last, 1.5);
+  assert.ok(Math.abs(w.mAll - vals.filter((v) => v != null).reduce((a, b) => a + b, 0) / 29) < 1e-12);
+  assert.equal(pcWindows(dates.slice(0, 3), [1, 2, 3]).pct, null); // percentile solo da 20 sedute
+  assert.equal(pcWindows(['2026-01-01'], [null]), null);
+});
