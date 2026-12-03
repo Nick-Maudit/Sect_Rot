@@ -14,6 +14,7 @@ import {
   walkForwardLevel, stockFloorLevel, triggerOutcomes, summarize, baseline, clusterEpisodes,
   realizedVol, downsideVol, lastPercentile, corrBeta, corrMatrix, avgCorrSeries, maxDrawdown,
   relVolume, upDownVolume, zLast, smaTail,
+  relativeRanking, ratioSeries, ratioRegime, breadthJumps, dispersionSeries, corrDrop, chaikinMoneyFlow, etfFlows,
 } from './analytics.js';
 import { esc, fmt, sgnP, pct, dIT } from './format.js';
 
@@ -42,16 +43,19 @@ export function backtest(PX, BR, config, variant, h) {
 }
 
 export function createAnalysis(ctx) {
-  const { $, sectors: S, breadth: B, config, store, loadFlows } = ctx;
+  const { $, sectors: S, breadth: B, config, store, loadFlows, loadHiLo } = ctx;
   const DATES = S.dates;
   const PX = {}, BR = {};
-  for (const s of [...SECTOR_KEYS, 'SPY']) if (S.adjclose[s]) PX[s] = priceSeries(S.adjclose[s]);
+  for (const s of [...SECTOR_KEYS, 'SPY', 'RSP']) if (S.adjclose[s]) PX[s] = priceSeries(S.adjclose[s]);
   for (const s of SECTOR_KEYS) BR[s] = breadthSeries(B, s, DATES);
   const st = {
     h: H[store.get('anH')] ? store.get('anH') : '3M',
     variant: VARIANTS[store.get('anVar')] ? store.get('anVar') : 'wf',
     win: [21, 63, 126].includes(store.get('anWin')) ? store.get('anWin') : 63,
+    volSel: SECTOR_KEYS.includes(store.get('anVolSel')) ? store.get('anVolSel') : 'ALL',
+    volRange: ['1A', '3A', '10A', 'MAX'].includes(store.get('anVolRange')) ? store.get('anVolRange') : '3A',
   };
+  let hilo = null, hiloLoad = null, hiloDone = false;
   const btCache = new Map();
   const bt = (v) => { const k = v + ':' + st.h; if (!btCache.has(k)) btCache.set(k, backtest(PX, BR, config, v, H[st.h])); return btCache.get(k); };
   let flows = null, flowsLoad = null, flowsDone = false;
@@ -61,8 +65,13 @@ export function createAnalysis(ctx) {
     renderBacktest();
     renderRisk();
     if (!flowsLoad) {
-      flowsLoad = loadFlows().then((d) => { flows = d; }).catch(() => { flows = null; }).finally(() => { flowsDone = true; if (visible()) renderFlows(); });
+      flowsLoad = loadFlows().then((d) => { flows = d; }).catch(() => { flows = null; }).finally(() => { flowsDone = true; if (visible()) { renderFlows(); renderRegime(); } });
     }
+    if (!hiloLoad) {
+      hiloLoad = loadHiLo().then((d) => { hilo = d; }).catch(() => { hilo = null; }).finally(() => { hiloDone = true; if (visible()) renderHiLo(); });
+    }
+    renderRegime();
+    renderHiLo();
     renderFlows();
   }
 
@@ -120,7 +129,8 @@ export function createAnalysis(ctx) {
   // ---------- rischio ----------
   function renderRisk() {
     const keys = SECTOR_KEYS.filter((s) => PX[s]), N = DATES.length - 1, w = st.win;
-    const rows = [...keys, 'SPY'].map((s) => {
+    const shown = st.volSel === 'ALL' ? keys : [st.volSel];
+    const rows = [...shown, 'SPY'].map((s) => {
       const c = PX[s].close, v21 = realizedVol(c, 21), v63 = realizedVol(c, 63);
       const cb = s === 'SPY' ? { corr: 1, beta: 1 } : corrBeta(c, PX.SPY.close, 252);
       const cw = s === 'SPY' ? { corr: 1 } : corrBeta(c, PX.SPY.close, w);
@@ -131,6 +141,7 @@ export function createAnalysis(ctx) {
       <th class="r" title="Volatilità dei soli giorni di calo, 3 mesi">Vol ribassi 3M</th><th class="r" title="Beta su un anno di rendimenti giornalieri: 1,2 vuol dire che in media si muove del 20% più di SPY">Beta 1A</th><th class="r">Corr. SPY ${winLabel(w)}</th><th class="r">Calo max 1A</th></tr></thead><tbody>`
       + rows.map((o) => `<tr class="${o.s === 'SPY' ? 'bench' : ''}"><td><span class="sym">${o.s}</span> <span class="muted">${esc(NAMES[o.s])}</span></td><td class="num r">${fmt(o.v21)}%</td><td class="num r">${fmt(o.v63)}%</td>
         <td class="num r ${heat(o.p21)}">${o.p21 == null ? '—' : Math.round(o.p21) + '° perc.'}</td><td class="num r">${fmt(o.down)}%</td><td class="num r">${fmt(o.beta, 2)}</td><td class="num r">${fmt(o.corr, 2)}</td><td class="num r">${pct(o.mdd)}</td></tr>`).join('') + '</tbody>';
+    renderVol();
     // matrice delle correlazioni
     const cm = corrMatrix(Object.fromEntries(keys.map((k) => [k, PX[k].close])), keys, w);
     const cell = (v) => (v == null ? '<td class="num r muted">—</td>' : `<td class="num r cm" style="--a:${Math.max(0, Math.min(1, (v - 0.2) / 0.8)).toFixed(2)}">${fmt(v, 2)}</td>`);
@@ -148,6 +159,99 @@ export function createAnalysis(ctx) {
           : 'Nella norma.');
   }
 
+  // volatilità di un settore contro l'S&P 500 nel tempo (scelta dal selettore; con «Tutti» il settore più volatile oggi)
+  function renderVol() {
+    const keys = SECTOR_KEYS.filter((s) => PX[s]), N = DATES.length - 1;
+    $('anVolSel').innerHTML = ['ALL', ...keys].map((k) => `<button type="button" data-k="${k}" aria-pressed="${st.volSel === k}">${k === 'ALL' ? 'Tutti' : k}</button>`).join('');
+    $('anVolSel').querySelectorAll('button').forEach((b) => b.onclick = () => { st.volSel = b.dataset.k; store.set('anVolSel', st.volSel); renderRisk(); });
+    const vols = Object.fromEntries([...keys, 'SPY'].map((k) => [k, realizedVol(PX[k].close, 21)]));
+    const s = st.volSel === 'ALL' ? keys.slice().sort((a, b) => (vols[b][N] ?? 0) - (vols[a][N] ?? 0))[0] : st.volSel;
+    const yrs = { '1A': 1, '3A': 3, '10A': 10, MAX: 99 }[st.volRange];
+    const from = Math.max(0, DATES.findIndex((d) => d >= String(+DATES[N].slice(0, 4) - yrs) + DATES[N].slice(4)));
+    const a = vols[s], b = vols.SPY, ratio = a.map((v, i) => (v != null && b[i] ? v / b[i] : null));
+    $('anVolChart').innerHTML = lineSVG(DATES.slice(from), [
+      { vals: a.slice(from), cls: 'ln', label: s },
+      { vals: b.slice(from), cls: 'ln2', label: 'SPY' },
+    ], { lo: 0, fmt: (v) => fmt(v, 0) + '%' });
+    const pr = lastPercentile(ratio), rNow = ratio[N];
+    const ratioMed = median(ratio.filter((v) => v != null));
+    $('anVolRead').innerHTML = `${st.volSel === 'ALL' ? `Il settore più volatile oggi è <b>${s}</b>. ` : ''}Volatilità a 1 mese: <b>${s} ${fmt(a[N])}%</b> contro <b>SPY ${fmt(b[N])}%</b>, cioè ${fmt(rNow, 2)} volte quella dell'S&amp;P 500 (di solito ${fmt(ratioMed, 2)}; oggi più alto del ${Math.round(pr ?? 0)}% delle sedute dal 2004). `
+      + (pr >= 90 ? 'Il settore è molto più nervoso del mercato rispetto al suo solito: rischio specifico in aumento.' : pr <= 10 ? 'Il settore è insolitamente calmo rispetto al mercato.' : '');
+    document.querySelectorAll('#anVolRange button').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.r === st.volRange)));
+  }
+
+  // ---------- rotazione e regime ----------
+  function renderRegime() {
+    const keys = SECTOR_KEYS.filter((s) => PX[s]), N = DATES.length - 1;
+    const closes = Object.fromEntries(keys.map((k) => [k, PX[k].close]));
+    // classifica relativa a SPY
+    const rk = relativeRanking(closes, keys, PX.SPY.close, [21, 63, 126]);
+    rk.sort((a, b) => (a.rank[21] ?? 99) - (b.rank[21] ?? 99));
+    const sig = (x) => (x === 'acc' ? '<span class="flag up">accelera</span>' : x === 'dec' ? '<span class="flag">frena</span>' : '<span class="muted">—</span>');
+    $('anRank').innerHTML = `<thead><tr><th>Settore</th><th class="r">1M vs SPY</th><th class="r">Pos. 1M</th><th class="r">3M vs SPY</th><th class="r">Pos. 3M</th><th class="r">6M vs SPY</th><th class="r">Pos. 6M</th><th title="Accelera: nella parte bassa della classifica a 6 mesi e tra i primi a 1 mese. Frena: il contrario">Rotazione</th></tr></thead><tbody>`
+      + rk.map((r) => `<tr><td><span class="sym">${r.k}</span> <span class="muted">${esc(NAMES[r.k])}</span></td>${[21, 63, 126].map((h) => `<td class="num r">${pct(r.ex[h])}</td><td class="num r">${r.rank[h] ?? '—'}</td>`).join('')}<td>${sig(r.signal)}</td></tr>`).join('') + '</tbody>';
+    // rapporti di regime
+    const V = flows && flows.volume;
+    const sphb = V && V.series.SPHB && V.series.SPLV ? ratioSeries(V.series.SPHB.close, V.series.SPLV.close) : null;
+    const ratios = [
+      { id: 'xlyxlp', name: 'XLY / XLP', what: 'discrezionali contro beni di prima necessità', up: 'risk-on: il mercato prezza crescita', down: 'risk-off: si cercano i difensivi', r: ratioSeries(PX.XLY.close, PX.XLP.close), dates: DATES },
+      { id: 'rspspy', name: 'RSP / SPY', what: 'S&P 500 equal-weight contro cap-weight', up: 'il rialzo si allarga oltre le mega-cap', down: 'guidano poche mega-cap', r: PX.RSP ? ratioSeries(PX.RSP.close, PX.SPY.close) : null, dates: DATES },
+      { id: 'sphbsplv', name: 'SPHB / SPLV', what: 'alto beta contro bassa volatilità', up: 'si cerca rendimento aggressivo', down: 'si cerca protezione', r: sphb, dates: V ? V.dates : null },
+    ];
+    $('anRatios').innerHTML = ratios.map((x) => {
+      if (!x.r) return `<div class="kpi"><span class="k">${x.name}</span><span class="v">—</span><span class="s">${esc(x.what)} · dati non ancora scaricati (Aggiorna dati)</span></div>`;
+      const g = ratioRegime(x.r);
+      if (!g) return `<div class="kpi"><span class="k">${x.name}</span><span class="v">—</span><span class="s">storia troppo corta</span></div>`;
+      const lab = g.trend === 'up' ? `<span class="up">in salita</span> · ${x.up}` : g.trend === 'down' ? `<span class="down">in discesa</span> · ${x.down}` : 'senza direzione chiara';
+      return `<div class="kpi"><span class="k">${x.name}</span><span class="v">${sgnP(g.ch63)} <small>3M</small></span><span class="s">${esc(x.what)} · ${sgnP(g.vs200)} dalla media 200 · ${lab}</span></div>`;
+    }).join('');
+    const xr = ratios[0].r, from2 = Math.max(0, N - 504);
+    $('anRatioLine').innerHTML = lineSVG(DATES.slice(from2), [{ vals: xr.slice(from2), cls: 'ln', label: 'XLY/XLP' }], { fmt: (v) => fmt(v, 2) });
+    // salti di breadth (media 50) e crollo della correlazione con SPY
+    const rows = keys.map((s) => {
+      const j = breadthJumps(BR[s].pct50, { h: 10, min: 30, from: 40 });
+      const lastJ = j.jumps.length ? j.jumps[j.jumps.length - 1] : null;
+      const cd = corrDrop(PX[s].close, PX.SPY.close, { w: 63, span: 260, look: 63 });
+      return { s, d10: j.delta[N], b50: BR[s].pct50[N], lastJ, recent: lastJ != null && N - lastJ <= 20, cd };
+    });
+    $('anJumps').innerHTML = `<thead><tr><th>Settore</th><th class="r">Sopra media 50</th><th class="r" title="Variazione in punti in 10 sedute">Δ 10 sedute</th><th title="Ultima volta che la % sopra la media 50 è risalita di almeno 30 punti in 10 sedute partendo da sotto il 40%">Ultimo salto di breadth</th>
+      <th class="r">Corr. SPY 3M</th><th class="r" title="Correlazione di oggi meno la più alta degli ultimi 3 mesi">Variazione dal picco</th><th>Segnale</th></tr></thead><tbody>`
+      + rows.map((o) => {
+        const flags = [];
+        if (o.recent) flags.push('<span class="flag up">salto di breadth</span>');
+        if (o.cd.drop != null && o.cd.drop <= -0.3) flags.push('<span class="flag">si sgancia dal mercato</span>');
+        return `<tr><td><span class="sym">${o.s}</span> <span class="muted">${esc(NAMES[o.s])}</span></td><td class="num r">${fmt(o.b50)}%</td><td class="num r">${o.d10 == null ? '—' : (o.d10 > 0 ? '+' : '') + fmt(o.d10)}</td>
+          <td class="num">${o.lastJ == null ? '<span class="muted">mai</span>' : dIT(DATES[o.lastJ])}</td><td class="num r">${fmt(o.cd.now, 2)}</td><td class="num r">${o.cd.drop == null ? '—' : fmt(Math.round(o.cd.drop * 100) / 100 || 0, 2)}</td><td>${flags.join(' ') || '<span class="muted">—</span>'}</td></tr>`;
+      }).join('') + '</tbody>';
+    // dispersione
+    const dsp = dispersionSeries(closes, keys, 21);
+    const pD = lastPercentile(dsp.sd), from10 = Math.max(0, DATES.findIndex((d) => d >= String(+DATES[N].slice(0, 4) - 10)));
+    $('anDispLine').innerHTML = lineSVG(DATES.slice(from10), [{ vals: dsp.sd.slice(from10), cls: 'ln', label: 'dispersione' }], { lo: 0, fmt: (v) => fmt(v, 1) });
+    $('anDispRead').innerHTML = `Dispersione dei rendimenti a 1 mese tra gli 11 settori: deviazione standard <b>${fmt(dsp.sd[N])} punti</b>, ${fmt(dsp.spread[N])} punti tra il migliore e il peggiore; più alta del ${Math.round(pD ?? 0)}% delle sedute dal 2005. `
+      + (pD >= 80 ? 'Alta: il mercato è guidato da temi di rotazione interna, scegliere il settore conta molto.' : pD <= 20 ? 'Bassa: i settori si muovono all\'unisono, comandano i fattori macro (o il panico).' : 'Nella norma.');
+  }
+
+  // nuovi massimi − nuovi minimi a 52 settimane (data/hilo.json, da scripts/fetch_breadth.js)
+  function renderHiLo() {
+    if (!hiloDone) { $('anHiLo').innerHTML = ''; $('anHiLoMiss').hidden = false; $('anHiLoMiss').textContent = 'Caricamento dei nuovi massimi e minimi…'; return; }
+    if (!hilo || !hilo.dates || !hilo.dates.length) {
+      $('anHiLoMiss').hidden = false;
+      $('anHiLoMiss').innerHTML = 'Nuovi massimi e minimi non ancora calcolati (<code>data/hilo.json</code>): si creano al prossimo <b>Aggiorna dati</b>, dalla breadth dei settori.';
+      $('anHiLo').innerHTML = ''; $('anHiLoLine').innerHTML = '';
+      return;
+    }
+    $('anHiLoMiss').hidden = true; $('anHiLoMiss').textContent = '';
+    const L = hilo.dates.length - 1, keys = [...SECTOR_KEYS, 'SPX'];
+    const net = (k, i) => { const x = hilo.series[k]; return x && x.n[i] ? (100 * (x.nh[i] - x.nl[i])) / x.n[i] : null; };
+    const avg = (k, w) => { const v = []; for (let i = Math.max(0, L - w + 1); i <= L; i++) { const y = net(k, i); if (y != null) v.push(y); } return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
+    $('anHiLoMeta').textContent = `al ${dIT(hilo.dates[L])} · ${hilo.dates.length} sedute dal ${dIT(hilo.dates[0])}`;
+    $('anHiLo').innerHTML = `<thead><tr><th>Settore</th><th class="r">Nuovi massimi</th><th class="r">Nuovi minimi</th><th class="r" title="(massimi − minimi) / titoli del settore">Netto oggi</th><th class="r">Netto, media 10g</th><th class="r">Netto, media 10g un mese fa</th></tr></thead><tbody>`
+      + keys.map((k) => { const x = hilo.series[k]; if (!x) return ''; const a10 = avg(k, 10), aPrev = (() => { const v = []; for (let i = Math.max(0, L - 30); i <= L - 21; i++) { const y = net(k, i); if (y != null) v.push(y); } return v.length ? v.reduce((p, q) => p + q, 0) / v.length : null; })();
+        return `<tr class="${k === 'SPX' ? 'bench' : ''}"><td><span class="sym">${k}</span> <span class="muted">${esc(NAMES[k] || 'S&P 500')}</span></td><td class="num r">${x.nh[L] ?? '—'}</td><td class="num r">${x.nl[L] ?? '—'}</td><td class="num r">${pct(net(k, L))}</td><td class="num r">${pct(a10)}</td><td class="num r">${pct(aPrev)}</td></tr>`; }).join('') + '</tbody>';
+    const sm = hilo.dates.map((_, i) => { const v = []; for (let j = Math.max(0, i - 9); j <= i; j++) { const y = net('SPX', j); if (y != null) v.push(y); } return v.length === 10 ? v.reduce((a, b) => a + b, 0) / 10 : null; });
+    $('anHiLoLine').innerHTML = lineSVG(hilo.dates, [{ vals: sm, cls: 'ln', label: 'S&P 500' }], { fmt: (v) => fmt(v, 0) + '%' });
+  }
+
   // ---------- flussi e derivati ----------
   function renderFlows() {
     if (!flowsDone) { $('anFlowsMiss').hidden = false; $('anFlowsMiss').textContent = 'Caricamento di flussi e derivati…'; return; }
@@ -159,7 +263,7 @@ export function createAnalysis(ctx) {
     }
     const miss = flows.missing || [];
     $('anFlowsMiss').hidden = !miss.length;
-    $('anFlowsMiss').textContent = miss.length ? `All'ultimo aggiornamento non sono arrivati: ${miss.map((m) => ({ volume: 'volumi', pcr: 'put/call di Cboe', options: 'opzioni degli ETF' }[m] || m)).join(', ')}. Restano i dati precedenti.` : '';
+    $('anFlowsMiss').textContent = miss.length ? `All'ultimo aggiornamento non sono arrivati: ${miss.map((m) => ({ volume: 'volumi', pcr: 'put/call di Cboe', options: 'opzioni degli ETF', spdr: 'flussi SPDR (SSGA)' }[m] || m)).join(', ')}. Restano i dati precedenti.` : '';
     const V = flows.volume, O = flows.options;
     const keys = ['XLK', 'XLC', 'XLY', 'XLP', 'XLE', 'XLF', 'XLV', 'XLI', 'XLB', 'XLRE', 'XLU', 'SOXX', 'SPY'].filter((k) => (V && V.series[k]) || (O && O.series && O.series[k]));
     const rows = keys.map((s) => {
@@ -167,6 +271,7 @@ export function createAnalysis(ctx) {
       const rv = v ? relVolume(v.volume, 50) : null;
       const rvNow = rv ? rv.filter((x) => x != null).at(-1) : null, rv5 = rv ? smaTail(rv, 5) : null;
       const ud = v ? upDownVolume(v.close, v.volume, 20) : null;
+      const cmf = v && v.high && v.low ? chaikinMoneyFlow(v.high, v.low, v.raw || v.close, v.volume, 20).filter((x) => x != null).at(-1) ?? null : null;
       const rvol = v ? realizedVol(v.close, 21).filter((x) => x != null).at(-1) : null;
       const iv = o ? o.iv.filter((x) => x != null).at(-1) : null;
       const ivP = o && o.iv.filter((x) => x != null).length >= 20 ? lastPercentile(o.iv) : null;
@@ -177,20 +282,23 @@ export function createAnalysis(ctx) {
       if (rvNow != null && rvNow >= 2) flags.push('volume oggi doppio');
       if (ud != null && ud >= 1.8) flags.push('acquisti prevalenti');
       if (ud != null && ud <= 0.55) flags.push('vendite prevalenti');
+      if (cmf != null && cmf >= 0.15) flags.push('accumulazione');
+      if (cmf != null && cmf <= -0.15) flags.push('distribuzione');
       if (iv != null && rvol != null && iv - rvol >= 8) flags.push('implicita molto sopra la realizzata');
       if (ivP != null && ivP >= 90) flags.push('implicita ai massimi della sua storia');
       if (pcoZ != null && pcoZ >= 2) flags.push('put/call estremo: molta protezione');
       if (pcoZ != null && pcoZ <= -2) flags.push('put/call minimo: compiacenza');
-      return { s, rvNow, rv5, ud, iv, rvol, prem: iv != null && rvol != null ? iv - rvol : null, pcv, pco, n: o ? o.iv.filter((x) => x != null).length : 0, flags };
+      return { s, rvNow, rv5, ud, cmf, iv, rvol, prem: iv != null && rvol != null ? iv - rvol : null, pcv, pco, n: o ? o.iv.filter((x) => x != null).length : 0, flags };
     });
     const vDate = V ? V.dates.at(-1) : null, oDate = O && O.dates ? O.dates.at(-1) : null;
     $('anFlowsMeta').textContent = [vDate ? `volumi al ${dIT(vDate)}` : 'volumi assenti', oDate ? `opzioni al ${dIT(oDate)}` : 'opzioni assenti'].join(' · ');
-    $('anFlows').innerHTML = `<thead><tr><th>ETF</th><th class="r" title="Volume della seduta diviso la media delle 50 precedenti">Vol. relativo</th><th class="r" title="Media degli ultimi 5 volumi relativi">Media 5g</th><th class="r" title="Volume dei giorni di rialzo diviso quello dei giorni di ribasso, 20 sedute">Rialzi/ribassi 20g</th>
+    $('anFlows').innerHTML = `<thead><tr><th>ETF</th><th class="r" title="Volume della seduta diviso la media delle 50 precedenti">Vol. relativo</th><th class="r" title="Media degli ultimi 5 volumi relativi">Media 5g</th><th class="r" title="Volume dei giorni di rialzo diviso quello dei giorni di ribasso, 20 sedute">Rialzi/ribassi 20g</th><th class="r" title="Chaikin Money Flow a 20 sedute: chiusure vicine ai massimi della giornata con volume = accumulazione (sopra +0,1), vicine ai minimi = distribuzione (sotto −0,1)">Acc./distr. 20g</th>
       <th class="r" title="Volatilità implicita at-the-money della prima scadenza ad almeno 20 giorni (opzioni dell'ETF, Yahoo)">Vol. implicita</th><th class="r" title="Implicita meno realizzata a 1 mese: positiva = il mercato paga per proteggersi">Premio</th><th class="r" title="Put/call dei volumi delle opzioni dell'ETF (prima scadenza e quella a un mese)">P/C volumi</th><th class="r" title="Put/call dell'open interest">P/C open int.</th><th>Segnali</th></tr></thead><tbody>`
       + rows.map((o) => `<tr class="${o.s === 'SPY' ? 'bench' : ''}"><td><span class="sym">${o.s}</span> <span class="muted">${esc(NAMES[o.s] || '')}</span></td>
-        <td class="num r">${o.rvNow == null ? '—' : fmt(o.rvNow, 2) + '×'}</td><td class="num r">${o.rv5 == null ? '—' : fmt(o.rv5, 2) + '×'}</td><td class="num r">${fmt(o.ud, 2)}</td>
+        <td class="num r">${o.rvNow == null ? '—' : fmt(o.rvNow, 2) + '×'}</td><td class="num r">${o.rv5 == null ? '—' : fmt(o.rv5, 2) + '×'}</td><td class="num r">${fmt(o.ud, 2)}</td><td class="num r">${o.cmf == null ? '—' : (o.cmf > 0 ? '+' : '') + fmt(o.cmf, 2)}</td>
         <td class="num r">${o.iv == null ? '—' : fmt(o.iv) + '%'}</td><td class="num r">${o.prem == null ? '—' : (o.prem > 0 ? '+' : '') + fmt(o.prem)}</td><td class="num r">${fmt(o.pcv, 2)}</td><td class="num r">${fmt(o.pco, 2)}</td>
         <td class="small">${o.flags.length ? o.flags.map((f) => `<span class="flag">${esc(f)}</span>`).join(' ') : '<span class="muted">—</span>'}</td></tr>`).join('') + '</tbody>';
+    renderSpdr();
     const nHist = Math.max(0, ...rows.map((o) => o.n));
     $('anOptNote').textContent = O ? `Le opzioni sono una fotografia di ogni aggiornamento: ${nHist} ${nHist === 1 ? 'seduta' : 'sedute'} di storia finora. I confronti con la storia (percentile dell'implicita, put/call estremo) si accendono dopo 20 sedute e diventano affidabili dopo circa un anno.` : 'Opzioni degli ETF non disponibili: Yahoo non ha risposto alla richiesta delle catene di opzioni.';
     // put/call del mercato (Cboe)
@@ -207,7 +315,21 @@ export function createAnalysis(ctx) {
     $('anPcrMeta').textContent = `Cboe · ${P.dates.length} sedute dal ${dIT(P.dates[0])} al ${dIT(P.dates.at(-1))} · linea: put/call delle azioni, media a 10 sedute`;
   }
 
+  // flussi netti degli ETF SPDR (quote in circolazione × NAV, SSGA)
+  function renderSpdr() {
+    const F = flows && flows.spdr && flows.spdr.series;
+    if (!F || !Object.keys(F).length) { $('anSpdr').innerHTML = ''; $('anSpdrNote').textContent = 'Flussi degli ETF SPDR non ancora scaricati (file pubblici di SSGA): premi Aggiorna dati.'; return; }
+    const bn = (v) => (v == null ? '—' : (v < 0 ? '−' : v > 0 ? '+' : '') + fmt(Math.abs(v) / 1e9, 2) + ' mld');
+    const rows = SECTOR_KEYS.filter((k) => F[k]).map((k) => ({ k, f: etfFlows(F[k]) })).filter((x) => x.f);
+    $('anSpdr').innerHTML = `<thead><tr><th>ETF</th><th class="r">Ultima settimana</th><th class="r" title="Media delle 20 settimane precedenti">Media 20 sett.</th><th class="r" title="Quante deviazioni standard dalla media delle 20 settimane">z</th><th class="r">Ultime 4 sett.</th><th class="r">4 sett. / patrimonio</th><th class="r">Patrimonio</th><th>Segnale</th></tr></thead><tbody>`
+      + rows.map(({ k, f }) => `<tr><td><span class="sym">${k}</span> <span class="muted">${esc(NAMES[k])}</span></td><td class="num r">${bn(f.week)}</td><td class="num r">${bn(f.avg20)}</td><td class="num r">${f.z == null ? '—' : fmt(f.z, 1)}</td><td class="num r">${bn(f.f4)}</td><td class="num r">${sgnP(f.f4pct)}</td><td class="num r">${fmt(f.aum / 1e9, 1)} mld</td>
+        <td>${f.z != null && f.z >= 2 ? '<span class="flag up">afflussi anomali</span>' : f.z != null && f.z <= -2 ? '<span class="flag">deflussi anomali</span>' : '<span class="muted">—</span>'}</td></tr>`).join('') + '</tbody>';
+    const last = rows.map((r) => r.f.asOf).sort().at(-1);
+    $('anSpdrNote').textContent = `Quote in circolazione e NAV da SSGA al ${dIT(last)} (pubblicate con circa un giorno di ritardo). Flusso = variazione delle quote × NAV, in miliardi di dollari; settimane da lunedì a venerdì, l'ultima può essere parziale.`;
+  }
+
   function bind() {
+    document.querySelectorAll('#anVolRange button').forEach((b) => b.onclick = () => { st.volRange = b.dataset.r; store.set('anVolRange', st.volRange); renderVol(); });
     document.querySelectorAll('#anH button').forEach((b) => b.onclick = () => { st.h = b.dataset.h; store.set('anH', st.h); press('#anH', 'h', st.h); renderBacktest(); });
     document.querySelectorAll('#anWin button').forEach((b) => b.onclick = () => { st.win = +b.dataset.w; store.set('anWin', st.win); press('#anWin', 'w', String(st.win)); renderRisk(); });
     press('#anH', 'h', st.h); press('#anWin', 'w', String(st.win));
@@ -219,19 +341,29 @@ export function createAnalysis(ctx) {
 
 const winLabel = (w) => ({ 21: '1M', 63: '3M', 126: '6M' }[w] || `${w}g`);
 
-// Linea semplice in SVG (larghezza fluida), con il primo e l'ultimo valore e l'asse delle date agli estremi
-function lineSVG(dates, vals, o = {}) {
-  const pts = vals.map((v, i) => [i, v]).filter(([, v]) => v != null);
-  if (pts.length < 2) return '<p class="note">Storia troppo corta per il grafico.</p>';
-  const W = 900, Hh = 150, M = { l: 40, r: 10, t: 10, b: 20 };
-  const lo = o.lo ?? Math.min(...pts.map((p) => p[1])), hi = o.hi ?? Math.max(...pts.map((p) => p[1]));
-  const x = (i) => M.l + ((W - M.l - M.r) * i) / (vals.length - 1), y = (v) => M.t + (Hh - M.t - M.b) * (1 - (v - lo) / (hi - lo || 1));
-  const d = pts.map(([i, v], k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+// Linee in SVG (larghezza fluida): series = [{vals, cls, label}] oppure un solo array; asse delle date agli estremi
+function lineSVG(dates, series, o = {}) {
+  const S = Array.isArray(series) && series.length && typeof series[0] === 'object' && series[0] !== null && 'vals' in series[0] ? series : [{ vals: series, cls: 'ln' }];
+  const all = S.flatMap((x) => x.vals.filter((v) => v != null));
+  const n = S[0].vals.length;
+  if (all.length < 2 || n < 2) return '<p class="note">Storia troppo corta per il grafico.</p>';
+  const W = 900, Hh = 160, M = { l: 44, r: 10, t: 10, b: 20 };
+  const lo = o.lo ?? Math.min(...all), hi = o.hi ?? Math.max(...all);
+  const x = (i) => M.l + ((W - M.l - M.r) * i) / (n - 1), y = (v) => M.t + (Hh - M.t - M.b) * (1 - (v - lo) / (hi - lo || 1));
   const f = o.fmt || ((v) => fmt(v));
-  const last = pts[pts.length - 1];
+  let paths = '', firstI = n, lastI = 0;
+  for (const s of S) {
+    const pts = s.vals.map((v, i) => [i, v]).filter(([, v]) => v != null);
+    if (pts.length < 2) continue;
+    firstI = Math.min(firstI, pts[0][0]); lastI = Math.max(lastI, pts[pts.length - 1][0]);
+    const d = pts.map(([i, v], k) => `${k ? 'L' : 'M'}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join('');
+    const l = pts[pts.length - 1];
+    paths += `<path d="${d}" class="${s.cls || 'ln'}"/><circle cx="${x(l[0])}" cy="${y(l[1])}" r="3" class="dot ${s.cls || 'ln'}"/>`;
+  }
+  const legend = S.length > 1 ? S.map((s, k) => `<text x="${M.l + 8 + k * 90}" y="${M.t + 12}" class="lg ${s.cls}">■ ${esc(s.label || '')}</text>`).join('') : '';
   return `<svg class="anline" viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Andamento nel tempo">
     <line x1="${M.l}" x2="${W - M.r}" y1="${y(lo)}" y2="${y(lo)}" class="ax"/><line x1="${M.l}" x2="${W - M.r}" y1="${y(hi)}" y2="${y(hi)}" class="ax"/>
     <text x="${M.l - 4}" y="${y(hi) + 4}" text-anchor="end" class="axlabel">${f(hi)}</text><text x="${M.l - 4}" y="${y(lo)}" text-anchor="end" class="axlabel">${f(lo)}</text>
-    <path d="${d}" class="ln"/><circle cx="${x(last[0])}" cy="${y(last[1])}" r="3" class="dot"/>
-    <text x="${M.l}" y="${Hh - 4}" class="axlabel">${dIT(dates[pts[0][0]])}</text><text x="${W - M.r}" y="${Hh - 4}" text-anchor="end" class="axlabel">${dIT(dates[last[0]])}</text></svg>`;
+    ${paths}${legend}
+    <text x="${M.l}" y="${Hh - 4}" class="axlabel">${dIT(dates[firstI])}</text><text x="${W - M.r}" y="${Hh - 4}" text-anchor="end" class="axlabel">${dIT(dates[lastI])}</text></svg>`;
 }

@@ -468,6 +468,10 @@
       <div class="ph"><h2>Rischio · volatilità, beta e correlazioni</h2><span class="ctl"><span class="seg" id="anWin" role="group" aria-label="Finestra delle correlazioni"><button type="button" data-w="21" aria-pressed="false">1M</button><button type="button" data-w="63" aria-pressed="true">3M</button><button type="button" data-w="126" aria-pressed="false">6M</button></span></span></div>
       <div class="pb">
         <div class="tscroll"><table class="t an" id="anRisk"></table></div>
+        <div class="ph sub"><h3>Volatilità a 1 mese · settore contro S&amp;P 500</h3><span class="ctl"><span class="seg" id="anVolRange" role="group" aria-label="Periodo del grafico"><button type="button" data-r="1A" aria-pressed="false">1A</button><button type="button" data-r="3A" aria-pressed="true">3A</button><button type="button" data-r="10A" aria-pressed="false">10A</button><button type="button" data-r="MAX" aria-pressed="false">MAX</button></span></span></div>
+        <div class="seg sel-wrap" id="anVolSel" role="group" aria-label="Settore da confrontare con l'S&amp;P 500"></div>
+        <div class="an-chart" id="anVolChart"></div>
+        <p class="note an-read" id="anVolRead"></p>
         <div class="ph sub"><h3>Correlazioni tra settori</h3></div>
         <div class="tscroll"><table class="t an corrm" id="anCorr"></table></div>
         <div class="ph sub"><h3>Correlazione media tra settori, ultimi 10 anni</h3></div>
@@ -476,15 +480,38 @@
       </div>
     </div>
     <div class="panel">
+      <div class="ph"><h2>Rotazione e regime · forza relativa, rapporti, ampiezza, dispersione</h2></div>
+      <div class="pb">
+        <div class="ph sub"><h3>Classifica multi-periodo contro SPY</h3></div>
+        <div class="tscroll"><table class="t an" id="anRank"></table></div>
+        <div class="ph sub"><h3>Rapporti intermarket</h3></div>
+        <div class="kpis" id="anRatios"></div>
+        <div class="ph sub"><h3>XLY / XLP, ultimi 2 anni</h3></div>
+        <div class="an-chart" id="anRatioLine"></div>
+        <div class="ph sub"><h3>Salti di ampiezza e crollo delle correlazioni</h3></div>
+        <div class="tscroll"><table class="t an" id="anJumps"></table></div>
+        <div class="ph sub"><h3>Nuovi massimi − nuovi minimi a 52 settimane</h3><span class="meta" id="anHiLoMeta"></span></div>
+        <p class="note" id="anHiLoMiss" hidden></p>
+        <div class="tscroll"><table class="t an" id="anHiLo"></table></div>
+        <div class="an-chart" id="anHiLoLine"></div>
+        <div class="ph sub"><h3>Dispersione tra settori, ultimi 10 anni</h3></div>
+        <div class="an-chart" id="anDispLine"></div>
+        <p class="note an-read" id="anDispRead"></p>
+      </div>
+    </div>
+    <div class="panel">
       <div class="ph"><h2>Flussi e derivati · posizionamento ed eccessi</h2><span class="meta" id="anFlowsMeta"></span></div>
       <div class="pb">
         <p class="note" id="anFlowsMiss" hidden></p>
         <div class="tscroll"><table class="t an" id="anFlows"></table></div>
         <p class="note" id="anOptNote"></p>
+        <div class="ph sub"><h3>Flussi netti degli ETF SPDR (creazioni e rimborsi)</h3></div>
+        <div class="tscroll"><table class="t an" id="anSpdr"></table></div>
+        <p class="note" id="anSpdrNote"></p>
         <div class="ph sub"><h3>Put/call del mercato (Cboe)</h3><span class="meta" id="anPcrMeta"></span></div>
         <div class="kpis" id="anPcr"></div>
         <div class="an-chart" id="anPcrLine"></div>
-        <p class="note">Limiti dei dati gratuiti: non esistono indici di volatilità implicita per settore (il VXXLE di Cboe, energia, è stato sospeso nel 2022), quindi l'implicita viene dalle opzioni degli ETF su Yahoo, una fotografia per seduta. Il put/call per settore è quello delle opzioni degli ETF, non dei titoli del settore. I volumi sono quelli scambiati in borsa, non i flussi di creazione e rimborso degli ETF.</p>
+        <p class="note">Limiti dei dati gratuiti: non esistono indici di volatilità implicita per settore (il VXXLE di Cboe, energia, è stato sospeso nel 2022), quindi l'implicita viene dalle opzioni degli ETF su Yahoo, una fotografia per seduta. Il put/call per settore è quello delle opzioni degli ETF, non dei titoli del settore. I volumi sono quelli scambiati in borsa; i flussi netti degli SPDR vengono invece dalle quote in circolazione pubblicate da SSGA.</p>
       </div>
     </div>
   </section>

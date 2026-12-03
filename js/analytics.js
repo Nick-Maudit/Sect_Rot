@@ -262,3 +262,138 @@ export function smaTail(arr, w) {
   const v = arr.filter((x) => x != null).slice(-w);
   return v.length === w ? v.reduce((s, x) => s + x, 0) / w : null;
 }
+
+// ---------- rotazione e regime ----------
+
+/**
+ * Classifica relativa: rendimento di ogni settore meno quello del benchmark su più orizzonti e posizione (1 = il
+ * migliore). «Accelera» chi a 6 mesi è nella parte bassa e a 1 mese tra i primi: una rotazione in corso; «frena» il contrario.
+ * @returns {{k: string, ex: Record<number, number|null>, rank: Record<number, number|null>, signal: 'acc'|'dec'|null}[]}
+ */
+export function relativeRanking(closes, keys, bench, horizons = [21, 63, 126]) {
+  const N = bench.length - 1;
+  const ret = (c, h) => (N - h >= 0 && c[N] != null && c[N - h] ? (c[N] / c[N - h] - 1) * 100 : null);
+  const rows = keys.map((k) => ({ k, ex: Object.fromEntries(horizons.map((h) => { const a = ret(closes[k], h), b = ret(bench, h); return [h, a == null || b == null ? null : a - b]; })), rank: {} }));
+  for (const h of horizons) {
+    const sorted = rows.filter((r) => r.ex[h] != null).sort((a, b) => b.ex[h] - a.ex[h]);
+    rows.forEach((r) => { r.rank[h] = r.ex[h] == null ? null : sorted.indexOf(r) + 1; });
+  }
+  const short = horizons[0], long = horizons[horizons.length - 1], n = rows.filter((r) => r.rank[long] != null).length, third = Math.ceil(n / 3);
+  for (const r of rows) {
+    r.signal = r.rank[short] == null || r.rank[long] == null ? null
+      : r.rank[long] > n - third && r.rank[short] <= third ? 'acc'
+        : r.rank[long] <= third && r.rank[short] > n - third ? 'dec' : null;
+  }
+  return rows;
+}
+
+/** Rapporto tra due serie di prezzi (null dove manca uno dei due) */
+export function ratioSeries(a, b) {
+  return a.map((v, i) => (v != null && b[i] ? v / b[i] : null));
+}
+
+/**
+ * Lettura di un rapporto (XLY/XLP, RSP/SPY, SPHB/SPLV): posizione rispetto alle medie a 50 e 200 sedute, variazione a
+ * 3 mesi e direzione. up = il numeratore guadagna terreno (risk-on per XLY/XLP e SPHB/SPLV, ampiezza per RSP/SPY).
+ */
+export function ratioRegime(r) {
+  const v = r.filter((x) => x != null);
+  if (v.length < 210) return null;
+  const last = v[v.length - 1], sma = (w, off = 0) => v.slice(v.length - w - off, v.length - off).reduce((s, x) => s + x, 0) / w;
+  const m50 = sma(50), m200 = sma(200), m50p = sma(50, 10);
+  const ch63 = (last / v[v.length - 64] - 1) * 100;
+  const score = (last > m200 ? 1 : -1) + (last > m50 ? 1 : -1) + (m50 > m50p ? 1 : -1);
+  return { last, m50, m200, ch63, vs200: (last / m200 - 1) * 100, rising: m50 > m50p, trend: score >= 2 ? 'up' : score <= -2 ? 'down' : 'mixed' };
+}
+
+/**
+ * Salti di breadth: variazione in punti della % di titoli sopra una media in `h` sedute. Un salto è una risalita di
+ * almeno `min` punti partendo da sotto `from`: una partecipazione che si allarga di colpo in un settore trascurato.
+ * @returns {{delta: (number|null)[], jumps: number[]}} jumps = sedute in cui il salto comincia (non ripetute nei giorni dopo)
+ */
+export function breadthJumps(b, { h = 10, min = 30, from = 40 } = {}) {
+  const delta = b.map((v, t) => (t >= h && v != null && b[t - h] != null ? v - b[t - h] : null));
+  const jumps = [];
+  let on = false;
+  for (let t = h; t < b.length; t++) {
+    let lo = Infinity;
+    for (let k = t - h; k < t; k++) if (b[k] != null) lo = Math.min(lo, b[k]);
+    const hit = b[t] != null && lo <= from && b[t] - lo >= min;
+    if (hit && !on) jumps.push(t);
+    on = hit;
+  }
+  return { delta, jumps };
+}
+
+/**
+ * Dispersione tra settori: deviazione standard dei rendimenti a `w` sedute degli 11 settori e distanza tra il migliore e
+ * il peggiore, seduta per seduta. Alta = rotazione interna forte; bassa = tutto si muove insieme (macro o panico).
+ */
+export function dispersionSeries(closes, keys, w = 21) {
+  const n = closes[keys[0]].length, sd = new Array(n).fill(null), spread = new Array(n).fill(null);
+  for (let t = w; t < n; t++) {
+    const r = keys.map((k) => { const c = closes[k]; return c[t] != null && c[t - w] ? (c[t] / c[t - w] - 1) * 100 : null; }).filter((x) => x != null);
+    if (r.length < 5) continue;
+    const m = r.reduce((s, x) => s + x, 0) / r.length;
+    sd[t] = Math.sqrt(r.reduce((s, x) => s + (x - m) ** 2, 0) / (r.length - 1));
+    spread[t] = Math.max(...r) - Math.min(...r);
+  }
+  return { sd, spread };
+}
+
+/**
+ * Correlazione mobile con il benchmark seduta per seduta (finestra w) sulle ultime `span` sedute, e il crollo: differenza
+ * tra la correlazione di oggi e la più alta delle `look` sedute prima. Un crollo forte = il settore si sgancia dal mercato.
+ */
+export function corrDrop(a, b, { w = 63, span = 504, look = 63 } = {}) {
+  const n = a.length, corr = new Array(n).fill(null);
+  for (let e = Math.max(w, n - span); e < n; e++) corr[e] = corrBeta(a, b, w, e).corr;
+  const N = n - 1;
+  let peak = null;
+  for (let k = Math.max(0, N - look); k < N; k++) if (corr[k] != null) peak = peak == null ? corr[k] : Math.max(peak, corr[k]);
+  return { corr, now: corr[N], peak, drop: corr[N] != null && peak != null ? corr[N] - peak : null };
+}
+
+// ---------- accumulazione/distribuzione ----------
+
+/** Moltiplicatore della seduta: +1 chiusura sul massimo, −1 sul minimo, 0 a metà (null senza range) */
+const mfm = (h, l, c) => (h == null || l == null || c == null || h <= l ? null : ((c - l) - (h - c)) / (h - l));
+
+/** Chaikin Money Flow a w sedute: somma di moltiplicatore × volume diviso il volume. Sopra +0,1 accumulazione, sotto −0,1 distribuzione */
+export function chaikinMoneyFlow(high, low, close, vol, w = 20) {
+  const n = close.length, out = new Array(n).fill(null);
+  for (let t = w - 1; t < n; t++) {
+    let num = 0, den = 0, k = 0;
+    for (let i = t - w + 1; i <= t; i++) { const m = mfm(high[i], low[i], close[i]); if (m == null || vol[i] == null) continue; num += m * vol[i]; den += vol[i]; k++; }
+    if (k >= w * 0.8 && den > 0) out[t] = num / den;
+  }
+  return out;
+}
+
+/** Linea di accumulazione/distribuzione (somma cumulata di moltiplicatore × volume) */
+export function adLine(high, low, close, vol) {
+  let s = 0;
+  return close.map((c, i) => { const m = mfm(high[i], low[i], c); if (m != null && vol[i] != null) s += m * vol[i]; return s; });
+}
+
+// ---------- flussi degli ETF ----------
+
+/**
+ * Flussi netti di un ETF dalle quote in circolazione: flusso del giorno = (quote − quote del giorno prima) × NAV, in
+ * dollari. Riassunto per settimane (lunedì–venerdì): ultima settimana, ultime 4, media e deviazione delle 20 settimane
+ * prima dell'ultima, z-score dell'ultima e flusso delle ultime 4 settimane in % del patrimonio.
+ * @param {{dates: string[], nav: number[], so: number[]}} s
+ */
+export function etfFlows(s) {
+  const daily = [];
+  for (let i = 1; i < s.dates.length; i++) daily.push({ d: s.dates[i], f: (s.so[i] - s.so[i - 1]) * s.nav[i] });
+  const week = (iso) => { const t = Date.parse(iso + 'T00:00:00Z') / 86400000; return Math.floor((t + 3) / 7); }; // settimane da lunedì
+  const weeks = [];
+  for (const x of daily) { const w = week(x.d); if (!weeks.length || weeks[weeks.length - 1].w !== w) weeks.push({ w, d: x.d, f: 0 }); const last = weeks[weeks.length - 1]; last.f += x.f; last.d = x.d; }
+  if (weeks.length < 6) return null;
+  const last = weeks[weeks.length - 1], prev = weeks.slice(-21, -1).map((x) => x.f);
+  const m = prev.reduce((a, x) => a + x, 0) / prev.length, sd = Math.sqrt(prev.reduce((a, x) => a + (x - m) ** 2, 0) / prev.length);
+  const aum = s.so[s.so.length - 1] * s.nav[s.nav.length - 1];
+  const f4 = weeks.slice(-4).reduce((a, x) => a + x.f, 0);
+  return { asOf: s.dates[s.dates.length - 1], week: last.f, weekEnd: last.d, f4, f4pct: aum ? (100 * f4) / aum : null, avg20: m, z: sd ? (last.f - m) / sd : null, aum, weeks };
+}

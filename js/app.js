@@ -84,7 +84,7 @@ const SHAPE = {
   'config/thresholds.json': ['blue', 'params'], 'data/breadth_latest.json': ['members'], 'data/alerts.json': ['log'],
   'config/indices.json': ['indices'], 'data/indices.json': ['series'], 'data/indices_more.json': ['series'], 'data/capitulation.json': ['series'],
   'data/sector_members.json': ['sectors', 'dates'], 'data/emerging.json': ['series', 'asOf'], 'data/vix.json': ['series', 'asOf'], 'data/ath.json': ['markets'], 'data/ath_history.json': ['series'], 'config/emerging.json': ['indices', 'order'], 'data/prices_global.json': ['dates', 'tickers', 'groups'], 'data/prices_macro.json': ['dates', 'tickers', 'groups'],
-  'data/industries.json': ['dates', 'series'], 'config/industries.json': ['industries'], 'data/flows.json': ['generated'],
+  'data/industries.json': ['dates', 'series'], 'config/industries.json': ['industries'], 'data/flows.json': ['generated'], 'data/hilo.json': ['dates', 'series'],
 };
 const getJSON = (url, optional, fresh) => fetch(url, fresh ? { cache: 'no-cache' } : undefined).catch(() => { throw new Error(`${url}: non raggiungibile`); }).then((r) => {
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
@@ -280,7 +280,7 @@ function init() {
   // vista 0 Massimi (1.12.0): distanza dal massimo e linea del tempo, dati alla prima apertura, indipendenti dal VIX
   state.ath = createAth({ $, store, loadAth: () => getJSON('data/ath.json', true, true), loadAthHist: () => getJSON('data/ath_history.json', true, true) });
   // scheda A Analisi: backtest, rischio, flussi e derivati (data/flows.json facoltativo, scaricato alla prima apertura)
-  state.analysis = createAnalysis({ $, sectors: x.sectors, breadth: x.breadth, config: x.config, store, loadFlows: () => getJSON('data/flows.json', true, true) });
+  state.analysis = createAnalysis({ $, sectors: x.sectors, breadth: x.breadth, config: x.config, store, loadFlows: () => getJSON('data/flows.json', true, true), loadHiLo: () => getJSON('data/hilo.json', true, true) });
   // vista 5 Titoli: grandi contro piccoli e titoli del settore, dati alla prima apertura
   state.titles = createTitles({
     $, store, names: Object.fromEntries([...Object.keys(SECTOR_NAMES), ...state.bottom.industries()].map((k) => [k, state.bottom.name(k)])), industries: state.bottom.industries(),
