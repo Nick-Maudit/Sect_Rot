@@ -7,6 +7,8 @@
   "engines": { "node": ">=20" },
   "scripts": {
     "test": "node --test",
-    "data": "node scripts/fetch_data.js"
+    "data": "node scripts/fetch_data.js",
+    "start": "node scripts/local.js",
+    "local": "node scripts/local.js --no-dati"
   }
 }

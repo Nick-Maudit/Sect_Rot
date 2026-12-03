@@ -12,6 +12,7 @@ import { zoomGroup } from './zoom.js';
 import { drawBottomMap, zoneOf } from './bottom-map.js';
 import { nearestHead, SIZE } from './rrg-chart.js';
 import { badge, apprBadge } from './bottom.js';
+import { isLocal, saveBlueLevels } from './local.js';
 import { esc, fmt, sgn, sgnP, pct, dIT, pxDec, placeTip, hideOnTapOutside, chartWidth, keepFocus, ilPct, delPct, checklistHTML, contextHTML } from './format.js';
 
 const ORDER = { setup: 0, fail: 1, trig: 2, cool: 3, watch: 4, appr: 4.5, normal: 5 };
@@ -40,6 +41,7 @@ export function createIndices(ctx) {
   const ALL = Object.keys(CFG);
   let D = null, KEYS = [], loading = null, failed = null, more = null, moreFailed = null;
   const S = {}, PX = {}, NOW = {}, cache = new Map();
+  let local = false; // versione locale con scripts/local.js (si scopre dopo l'avvio)
   const st = { blue: {}, sel: null, range: null, focus: null, pending: null, shown: new Set(), mapWeek: null, zoom: store.get('ixZoom', false) === true };
   // indici mostrati in tabellone, Bottom Map e schede: di partenza i principali ("main" in config), poi
   // quelli scelti nel selettore (salvati nel browser). Il selettore li raggruppa per area.
@@ -394,6 +396,7 @@ export function createIndices(ctx) {
         ? 'Livello di default dai grafici di Massimo Rea (quant-rea).' // regole come per i settori: guida, «6 Indici»
         : 'Livello di default calcolato: 3° percentile della breadth dell\'indice in tutta la sua storia, la quota di sedute (circa il 3%) che i livelli di Rea lasciano sotto la soglia sull\'S&P 500 e sui settori. Sugli indici con un livello di Rea la regola gli arriva entro un punto in 6 casi su 12 e altrove se ne scosta di molto (Nasdaq-100 11 contro 18). Regole di zona blu, trigger e cooldown come per i settori.';
     $('ixBlueReset').hidden = !changed(k);
+    renderLocalSave();
     // situazione
     const b = s.pct200[t];
     const facts = [
@@ -436,6 +439,28 @@ export function createIndices(ctx) {
         <td class="num">${e.trig != null ? dIT(dates[e.trig]) : '<span class="muted">in attesa</span>'}${e.fails ? ` <span class="down">· ${e.fails} ${e.fails === 1 ? 'fallito' : 'falliti'}</span>` : ''}</td><td class="wrapc">${esc(e.conf) || '<span class="muted">—</span>'}</td>
         <td class="num r">${cell(e.t63)}</td><td class="num r">${cell(e.t126)}</td><td class="num r">${cell(e.t252)}</td><td class="num r">${cell(e.mae)}</td></tr>`).join('') + '</tbody>';
   }
+  // versione locale (scripts/local.js): i livelli cambiati si scrivono in config/indices.json
+  function blueDiff() { return Object.fromEntries(Object.entries(st.blue).filter(([x, y]) => CFG[x] && y !== CFG[x].blue)); }
+  function renderLocalSave(msg) {
+    const diff = blueDiff(), keys = Object.keys(diff);
+    $('ixBlueLocal').hidden = !local || (!keys.length && !msg);
+    $('ixBlueSave').hidden = !keys.length;
+    $('ixBlueSave').textContent = keys.length > 1 ? `Salva ${keys.length} livelli nel file` : 'Salva nel file';
+    $('ixBlueSaveMsg').textContent = msg || (keys.length ? `Da salvare: ${keys.map((x) => `${x} ${diff[x]}%`).join(', ')}` : '');
+  }
+  async function saveToFile() {
+    const diff = blueDiff();
+    $('ixBlueSave').disabled = true;
+    try {
+      await saveBlueLevels('indices', diff);
+      for (const [x, y] of Object.entries(diff)) CFG[x].blue = y;
+      store.set('ixBlue', {});
+      renderBoard(); renderMap(); renderDetail();
+      renderLocalSave(`Salvato in config/indices.json: ${Object.entries(diff).map(([x, y]) => `${x} ${y}%`).join(', ')}.`);
+    } catch (e) {
+      renderLocalSave(`Non salvato: ${e.message}`);
+    } finally { $('ixBlueSave').disabled = false; }
+  }
   function setBlue(v) {
     const k = st.sel;
     st.blue[k] = Math.max(0, Math.min(60, v));
@@ -465,6 +490,8 @@ export function createIndices(ctx) {
     $('ixBlueMinus').onclick = () => setBlue(st.blue[st.sel] - 1);
     $('ixBluePlus').onclick = () => setBlue(st.blue[st.sel] + 1);
     $('ixBlueReset').onclick = () => setBlue(CFG[st.sel].blue);
+    $('ixBlueSave').onclick = saveToFile;
+    isLocal().then((v) => { local = v; if (v) { $('ixBlueScope').textContent = 'Vale in questo browser finché non lo salvi nel file config/indices.json.'; renderLocalSave(); } });
     // un pulsante del periodo, anche quello già scelto, toglie lo zoom
     document.querySelectorAll('#ixRange button').forEach((b) => b.onclick = () => { st.range = b.dataset.range; store.set('ixRange', st.range); zoom.reset(); renderDetail(); });
     zoom = zoomGroup('ix', {

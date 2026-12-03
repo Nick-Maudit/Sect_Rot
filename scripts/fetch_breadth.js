@@ -14,6 +14,9 @@
  *     delle 252 sedute e ultima chiusura senza rettifica (stesse date: i due drawdown differiscono solo
  *     per le cedole), cedole staccate nel periodo e dopo il massimo, massimo intraday («52 week high»).
  *  5. data/breadth_latest.json: fotografia titolo per titolo dell'ultima seduta.
+ *     data/hilo.json: per settore e S&P 500, titoli sul massimo e sul minimo di chiusura delle 252 sedute (nuovi massimi e
+ *     nuovi minimi a 52 settimane), per tutte le sedute della finestra scaricata con un anno di storia (circa 290);
+ *     la storia poi cresce a ogni aggiornamento. Membri di oggi: nella finestra la distorsione è piccola.
  *  6. data/capitulation.json, serie SPX e settori: membri con un calo giornaliero di almeno il 5/7/10% nelle sedute
  *     pubblicate (metodo in js/capitulation.js; storico da scripts/backfill_capitulation.py).
  *  7. data/sector_members.json (vista 5 Titoli): settori cap-weighted contro equal-weight e numeri di ogni
@@ -155,6 +158,58 @@ export function computeCounts(members, prices, dates) {
     out[d] = row;
   }
   return out;
+}
+
+/**
+ * Nuovi massimi e minimi a 52 settimane per settore e S&P 500: un titolo conta se la chiusura del giorno è la più alta (o la
+ * più bassa) delle ultime 252 sedute, solo con 252 sedute di storia. {data: {chiave: {nh, nl, n}}}
+ */
+export function computeHiLo(members, prices, dates) {
+  const keys = [...Object.values(GICS), 'SPX'];
+  const out = {};
+  for (const d of dates) {
+    const row = Object.fromEntries(keys.map((k) => [k, { nh: 0, nl: 0, n: 0 }]));
+    for (const m of members) {
+      const p = prices[m.s];
+      const i = p ? p.index.get(d) : undefined;
+      if (i === undefined || i < 251) continue;
+      const c = p.close;
+      let hi = -Infinity, lo = Infinity;
+      for (let k = i - 251; k <= i; k++) { if (c[k] > hi) hi = c[k]; if (c[k] < lo) lo = c[k]; }
+      for (const k of [m.sector, 'SPX']) {
+        if (!row[k]) continue;
+        row[k].n++;
+        if (c[i] >= hi) row[k].nh++;
+        if (c[i] <= lo) row[k].nl++;
+      }
+    }
+    out[d] = row;
+  }
+  return out;
+}
+
+/** Unisce i conteggi nuovi a data/hilo.json ({dates, series: {chiave: {nh, nl, n}}}), sostituendo le sedute ricalcolate */
+export function mergeHiLo(prev, counts) {
+  const map = new Map();
+  if (prev && prev.dates) prev.dates.forEach((d, i) => map.set(d, Object.fromEntries(Object.entries(prev.series).map(([k, s]) => [k, { nh: s.nh[i], nl: s.nl[i], n: s.n[i] }]))));
+  for (const [d, row] of Object.entries(counts)) map.set(d, row);
+  const dates = [...map.keys()].sort(), keys = [...Object.values(GICS), 'SPX'];
+  const series = Object.fromEntries(keys.map((k) => [k, { nh: [], nl: [], n: [] }]));
+  for (const d of dates) for (const k of keys) { const r = map.get(d)[k] || { nh: null, nl: null, n: null }; series[k].nh.push(r.nh); series[k].nl.push(r.nl); series[k].n.push(r.n); }
+  return { generated: new Date().toISOString(), asOf: dates[dates.length - 1] || null, dates, series };
+}
+
+function updateHiLo(members, prices, upTo) {
+  const file = path.join(DATA, 'hilo.json');
+  const prev = readJSON(file, null);
+  const all = [...new Set(Object.values(prices).flatMap((p) => p.dates))].filter((d) => d <= upTo && isTradingDay(d)).sort();
+  // solo sedute in cui almeno il 90% dei membri ha un anno di storia
+  const dates = all.filter((d) => { let k = 0; for (const m of members) { const p = prices[m.s]; const i = p ? p.index.get(d) : undefined; if (i !== undefined && i >= 251) k++; } return k >= members.length * 0.9; });
+  const from = prev && prev.dates && prev.dates.length ? prev.dates[Math.max(0, prev.dates.length - RECOMPUTE)] : '';
+  const todo = dates.filter((d) => d >= from);
+  const out = mergeHiLo(prev, computeHiLo(members, prices, todo));
+  writeJSON(file, out);
+  console.log(`hilo.json: ${todo.length} sedute calcolate, ${out.dates.length} in tutto, al ${out.asOf}`);
 }
 
 // Date pubblicabili: quelle con prezzi per ≥99% dei membri e ≤1 mancante per settore.
@@ -358,7 +413,8 @@ async function main() {
   const fresh = etf && etf.max52 && etf.max52.SPY && etf.max52.SPY.dv != null;
   const titles = readJSON(path.join(DATA, 'sector_members.json'), null);
   // un sector_members.json senza la storia della divergenza (formato precedente) si rifà subito
-  if (current && etf && current.asOf >= today && etf.asOf >= today && fresh && titles && titles.hist && titles.asOf >= current.asOf && !process.argv.includes('--force')) {
+  const hilo = readJSON(path.join(DATA, 'hilo.json'), null);
+  if (current && etf && current.asOf >= today && etf.asOf >= today && fresh && titles && titles.hist && titles.asOf >= current.asOf && hilo && hilo.asOf >= current.asOf && !process.argv.includes('--force')) {
     console.log(`Breadth ed ETF già aggiornati al ${current.asOf} (seduta attesa ${today}): niente da fare.`);
     return;
   }
@@ -404,6 +460,8 @@ async function main() {
   writeJSON(path.join(DATA, 'breadth_latest.json'), { asOf: d, members: snap });
 
   updateCapitulation(members, prices, dates);
+
+  try { updateHiLo(members, prices, breadth.asOf); } catch (e) { console.log(`::warning::hilo.json non aggiornato: ${e.message}`); }
 
   try { await updateSectorMembers(members, prices, breadth); } catch (e) { console.log(`::warning::sector_members.json non aggiornato: ${e.message}`); }
 
