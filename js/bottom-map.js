@@ -70,7 +70,7 @@ export function drawBottomMap(svg, { series, syms, focus, params: P, states = {}
   const avoid = [];
   for (const [t, x, y, a, c] of [['ZONA BLU', xS - 6, M.t + PH - 9, 'end', 'bl-setup'], ['ATTENZIONE', M.l + 8, M.t + 16, 'start', 'bl-watch'], ['NORMALE', M.l + PW - 8, M.t + 16, 'end', 'bl-normal']]) {
     el('text', { x, y, 'text-anchor': a, class: 'qlabel ' + c }, svg).textContent = t;
-    const w = t.length * 8.2;
+    const w = t.length * 9;
     avoid.push({ x1: a === 'end' ? x - w : x, y1: y - 11, x2: a === 'end' ? x : x + w, y2: y + 2 });
   }
   el('text', { x: M.l + PW - 8, y: sy(0) - 5, 'text-anchor': 'end', class: 'axlabel bl-blue' }, svg).textContent = 'LIVELLO BLU';

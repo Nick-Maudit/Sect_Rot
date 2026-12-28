@@ -1,6 +1,6 @@
 /*
  * perf-chart.js — performance base 100 dei titoli e del benchmark sull'ultimo periodo.
- * Linee grigie, benchmark in bianco, titolo in evidenza in ambra; etichette solo
+ * Linee grigie, benchmark in bianco, titolo in evidenza nel colore d'accento; etichette solo
  * su benchmark, evidenza, migliore e peggiore. Mirino con i valori di tutti i titoli.
  */
 import { fmt, dIT, esc, placeTip, bindTip } from './format.js';

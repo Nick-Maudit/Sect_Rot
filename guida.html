@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Guida · Sector Monitor</title>
   <meta name="description" content="Guida all'uso di Sector Monitor: viste, comandi, stati dei settori, rotazione relativa, Bottom Map, indici e titoli." />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#081020" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <script>(function(){try{var d=document.documentElement,t=localStorage.getItem('antigravity-theme')==='light'?'light':'dark';d.setAttribute('data-theme',t);if(t==='light')document.querySelector('meta[name="theme-color"]').setAttribute('content','#ffffff');if(localStorage.getItem('sm.cvd')==='true')d.classList.add('cvd');}catch(e){}})();</script>
   <link rel="stylesheet" href="css/style.css" />
@@ -14,7 +14,7 @@
     body { background: var(--bg); }
     .g-wrap { max-width: 1180px; margin: 0 auto; padding: 16px; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 28px; align-items: start; }
     .g-top { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding-bottom: 12px; border-bottom: 1px solid var(--rule); }
-    .g-top .brand { font: 700 13px var(--f-mono); letter-spacing: .08em; color: #000; background: var(--amber-fill, var(--amber)); padding: 6px 10px; text-decoration: none; }
+    .g-top .brand { font: 700 13px var(--f-mono); letter-spacing: .08em; color: var(--on-acc); background: var(--amber-fill, var(--amber)); padding: 6px 10px; text-decoration: none; }
     .g-top h1 { font: 600 18px var(--f-mono); color: var(--ink); margin: 0; letter-spacing: .02em; }
     .g-top .mini { font-size: 12px; padding: 6px 4px; }
     .g-top .ver { margin-left: auto; font: 12px var(--f-mono); color: var(--ink-3); }
@@ -39,7 +39,7 @@
     .g-main th, .g-main td { text-align: left; vertical-align: top; padding: 6px 8px; border-bottom: 1px solid var(--grid); }
     .g-main th { font: 600 11px var(--f-mono); letter-spacing: .05em; text-transform: uppercase; color: var(--ink-3); }
     .g-main .tw { overflow-x: auto; }
-    .g-main .open { display: inline-block; margin: 2px 0 6px; font: 600 12px var(--f-mono); color: #000; background: var(--amber-fill, var(--amber)); padding: 4px 10px; text-decoration: none; }
+    .g-main .open { display: inline-block; margin: 2px 0 6px; font: 600 12px var(--f-mono); color: var(--on-acc); background: var(--amber-fill, var(--amber)); padding: 4px 10px; text-decoration: none; }
     .g-main .tip { position: static; display: block; max-width: none; padding: 10px 12px; margin: 10px 0; border-left: 3px solid var(--amber); background: var(--panel); color: var(--ink-2); font-size: 14px; }
     .g-main .warn { border-left-color: var(--down); }
     .g-main .st { margin-right: 4px; }
@@ -212,7 +212,7 @@
     </ul>
     <p>Clic su una riga per il dettaglio nella vista 4. Sotto i settori, la riga di SPY fa da riferimento.</p>
     <h3 id="mon-osservare">Settori da osservare</h3>
-    <p>I settori in avvicinamento, in attenzione, in zona blu o dopo un trigger (cioè non in stato Normale), con il motivo in chiaro e, in arancione, cosa manca al prossimo stato: per esempio «per la zona blu: −3 titoli, 2 chiusure, drawdown oltre il 70°». In alto quanti sono su 11, più l'industria (SOXX) se è tra questi. Sotto, «Come si legge lo stato» dà una riga per stato; il bottone «i» accanto al titolo ha la regola completa, la stessa della tabella in <a href="#stati">Stati di un settore</a>.</p>
+    <p>I settori in avvicinamento, in attenzione, in zona blu o dopo un trigger (cioè non in stato Normale), con il motivo in chiaro e, in azzurro, cosa manca al prossimo stato: per esempio «per la zona blu: −3 titoli, 2 chiusure, drawdown oltre il 70°». In alto quanti sono su 11, più l'industria (SOXX) se è tra questi. Sotto, «Come si legge lo stato» dà una riga per stato; il bottone «i» accanto al titolo ha la regola completa, la stessa della tabella in <a href="#stati">Stati di un settore</a>.</p>
     <p>Il drawdown della tabella conta i dividendi come reinvestiti: è la perdita di chi ha tenuto l'ETF e la base dei segnali. «Solo prezzo» è lo stesso calcolo senza i dividendi, come sul grafico di TradingView: cambia solo per le cedole staccate dopo il massimo (vedi <a href="#drawdown">Drawdown e percentile</a>).</p>
   </section>
 

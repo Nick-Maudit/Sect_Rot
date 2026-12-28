@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Sector Monitor</title>
   <meta name="description" content="Breadth dei settori S&amp;P 500 contro un livello blu, drawdown e rotazione relativa di settori, MAG7 ed ETF in euro. Dati di fine giornata, strumento di studio." />
-  <meta name="theme-color" content="#000000" />
+  <meta name="theme-color" content="#081020" />
   <meta name="color-scheme" content="dark" />
   <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="apple-touch-icon.png" />
@@ -24,9 +24,9 @@
   <!-- prima del CSS: tema (chiave condivisa con le altre app del sito: antigravity-theme) e colori per daltonici, senza lampi -->
   <script>(function(){try{var d=document.documentElement,t=localStorage.getItem('antigravity-theme')==='light'?'light':'dark';d.setAttribute('data-theme',t);if(t==='light')document.querySelector('meta[name="theme-color"]').setAttribute('content','#ffffff');if(localStorage.getItem('sm.cvd')==='true')d.classList.add('cvd');}catch(e){}})();</script>
   <link rel="stylesheet" href="css/style.css" />
-  <link rel="preload" href="fonts/ibm-plex-mono-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/inter-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="preload" href="fonts/ibm-plex-mono-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
-  <link rel="preload" href="fonts/ibm-plex-sans-condensed-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="modulepreload" href="js/app.js" />
   <link rel="modulepreload" href="js/engine.js" />
   <link rel="modulepreload" href="js/bottom.js" />
@@ -145,7 +145,7 @@
       </div>
       <div class="stack mon-side">
         <div class="panel watch-panel">
-          <div class="ph"><h2>Settori da osservare</h2><button type="button" class="info" aria-label="Spiegazione: Settori da osservare" aria-expanded="false" data-info="I settori in avvicinamento, in attenzione, in zona blu o dopo un trigger, con il motivo e, in arancione, cosa manca al prossimo stato." data-guide="mon-osservare">i</button><span class="meta" id="activeMeta"></span></div>
+          <div class="ph"><h2>Settori da osservare</h2><button type="button" class="info" aria-label="Spiegazione: Settori da osservare" aria-expanded="false" data-info="I settori in avvicinamento, in attenzione, in zona blu o dopo un trigger, con il motivo e, in azzurro, cosa manca al prossimo stato." data-guide="mon-osservare">i</button><span class="meta" id="activeMeta"></span></div>
           <div class="pb" id="activeList"></div>
         </div>
         <div class="panel">

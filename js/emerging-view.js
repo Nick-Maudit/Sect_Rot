@@ -315,7 +315,7 @@ export function createEmerging(ctx) {
     // legenda
     $('emLegend').innerHTML = [
       `<span><span class="kl" style="background:var(--amber)"></span>${c.fx ? 'in valuta locale' : 'prezzo in dollari'}</span>`,
-      c.fx ? '<span><span class="kl" style="background:var(--blue-light)"></span>in dollari</span>' : '',
+      c.fx ? '<span><span class="kl" style="background:var(--serie2)"></span>in dollari</span>' : '',
       '<span><span class="kb" style="background:var(--blue);opacity:.45"></span>zona blu</span>',
       '<span><span class="kb" style="background:var(--st-trig)"></span>trigger</span>',
       hasFx ? '<span><span class="kb em-calo"></span>valuta in calo forte</span><span><span class="kb em-ferma"></span>valuta che ha smesso di scendere</span>' : '',
@@ -338,7 +338,7 @@ export function createEmerging(ctx) {
     const pts = rows.filter((r) => !r.missing && r.rs && r.rs.trail.length).map((r) => { const p = r.rs.trail.at(-1); return [sx(cl(p[0])), sy(cl(p[1]))]; });
     const boxes = [], hit = (b) => boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) || pts.some(([px, py]) => px > b[0] - 4 && px < b[2] + 4 && py > b[1] - 4 && py < b[3] + 4);
     const place = (px, py, t) => {
-      const w = t.length * 6.2 + 2, h = 10;
+      const w = t.length * 7.2 + 2, h = 12;
       for (const [lx, ly, a] of [[px + 6, py + 3, 'start'], [px - 6, py + 3, 'end'], [px, py - 7, 'middle'], [px, py + 13, 'middle']]) {
         const x0 = a === 'start' ? lx : a === 'end' ? lx - w : lx - w / 2, b = [x0, ly - h + 1, x0 + w, ly + 1];
         if (!hit(b)) { boxes.push(b); return [lx, ly, a]; }
