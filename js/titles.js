@@ -190,7 +190,7 @@ export function createTitles(ctx) {
       el('line', { class: v === 0 ? 'zero' : 'grid', x1: X(v), x2: X(v), y1: T - 6, y2: H - 4 }, svg);
       text(svg, X(v), 12, tickLabel(v, sc.step), { 'text-anchor': 'middle' });
     }
-    text(svg, W - R + 24, 12, 'EW − CW');
+    text(svg, W - R + (narrow ? 20 : 24), 12, narrow ? 'EW−CW' : 'EW − CW');
     text(svg, W - 6, 12, narrow ? '1M' : 'in 1 mese', { 'text-anchor': 'end' });
     all.forEach((r, i) => {
       const ref = r.k === 'SPX', ind = isInd(r.k), first = ind && r.k === irows[0].k;
@@ -421,7 +421,7 @@ export function createTitles(ctx) {
       pos.push({ s, x, y, r });
     }
     // etichette: i più in pena e i 3 più pesanti, dove non si sovrappongono tra loro né ai testi del grafico
-    const labels = el('g', {}, svg), lw = (s) => s.length * 6.9 + 6;
+    const labels = el('g', {}, svg), lw = (s) => s.length * 7.9 + 6;
     // riquadri occupati {x, top, w, bottom}: un testo di 11 px sta da 11 sopra a 4 sotto la linea di base
     const box = (x, y, w) => ({ x, top: y - 11, w, bottom: y + 4 });
     const boxes = [
@@ -451,7 +451,7 @@ export function createTitles(ctx) {
     if (st.hover) setHover(st.hover);
   }
   function placeLabel(p, boxes, x0, x1, y0, y1, extra = 0) {
-    const w = p.s.s.length * 6.9 + 6 + extra;
+    const w = p.s.s.length * 7.9 + 6 + extra;
     const cands = [[p.x + p.r + 3, p.y + 4], [p.x - p.r - 3 - w, p.y + 4], [p.x - w / 2, p.y - p.r - 5], [p.x - w / 2, p.y + p.r + 12]];
     const free = ([x, y]) => x > x0 && x + w < x1 && y - 11 > y0 && y + 4 < y1 &&
       !boxes.some((b) => x < b.x + b.w && x + w > b.x && y - 11 < b.bottom && y + 4 > b.top);
@@ -490,7 +490,7 @@ export function createTitles(ctx) {
     } else if (p) {
       const c = $('titBubble').querySelector(`circle.dot[data-s="${CSS.escape(s)}"]`);
       if (c) c.parentNode.appendChild(c); // in primo piano
-      const [x0, x1, y0, y1] = bub.bounds, w = s.length * 7 + 4;
+      const [x0, x1, y0, y1] = bub.bounds, w = s.length * 8 + 4;
       const x = p.x + p.r + 3 + w < x1 ? p.x + p.r + 3 : p.x - p.r - 3 - w;
       bub.hoverLab.setAttribute('x', Math.max(x0, x)); bub.hoverLab.setAttribute('y', Math.min(y1, Math.max(y0 + 12, p.y + 4)));
       bub.hoverLab.textContent = s;

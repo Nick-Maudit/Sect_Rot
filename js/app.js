@@ -858,7 +858,7 @@ let cmdErrTimer = null;
 function setPlaceholder() {
   $('cmd').placeholder = window.innerWidth < 900 ? 'Ticker o nome: XLU, ORO, HELP' : 'Ticker, nome o vista: XLU, ORO, NDX, XLK TIT, HELP';
 }
-// ---------- tema chiaro o scuro (sistema «Terminale ambra», come Bond Ladder) ----------
+// ---------- tema chiaro o scuro (tema «Blu notte» e la sua versione chiara) ----------
 // Attributo su <html>: i colori li cambia solo il CSS, quindi grafici e tabelle non si ridisegnano.
 const THEME_KEY = 'antigravity-theme'; // condivisa fra le app del sito: 'dark' | 'light'
 const isLight = () => document.documentElement.getAttribute('data-theme') === 'light';
@@ -866,7 +866,7 @@ function setTheme(light) {
   document.documentElement.setAttribute('data-theme', light ? 'light' : 'dark');
   $('themeBtn').setAttribute('aria-checked', String(light));
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute('content', light ? '#ffffff' : '#000000');
+  if (meta) meta.setAttribute('content', light ? '#ffffff' : '#081020');
   try { localStorage.setItem(THEME_KEY, light ? 'light' : 'dark'); } catch { /* navigazione privata */ }
 }
 function openHelp(open) {
