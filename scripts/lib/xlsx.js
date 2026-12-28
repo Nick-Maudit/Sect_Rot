@@ -38,15 +38,28 @@ function colIndex(ref) {
   return c - 1;
 }
 
-/** Righe del primo foglio come array di celle (stringa, numero o null) */
-export function readXlsxRows(buf) {
+/** Fogli del file: [{name, rows}], righe come array di celle (stringa, numero o null) */
+export function readXlsxSheets(buf) {
   const files = unzip(buf);
+  const names = [...files.keys()].filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort((a, b) => a.match(/\d+/)[0] - b.match(/\d+/)[0]);
+  if (!names.length) throw new Error('xlsx: nessun foglio');
+  const shared = sharedStrings(files);
+  return names.map((name) => ({ name, rows: sheetRows(files.get(name).toString('utf8'), shared) }));
+}
+
+/** Righe del primo foglio */
+export function readXlsxRows(buf) {
+  return readXlsxSheets(buf)[0].rows;
+}
+
+function sharedStrings(files) {
   const shared = [];
   const ss = files.get('xl/sharedStrings.xml');
   if (ss) for (const si of ss.toString('utf8').match(/<si>[\s\S]*?<\/si>/g) || []) shared.push(unesc((si.match(/<t[^>]*>([\s\S]*?)<\/t>/g) || []).map((t) => t.replace(/<[^>]+>/g, '')).join('')));
-  const sheetName = [...files.keys()].filter((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k)).sort()[0];
-  if (!sheetName) throw new Error('xlsx: nessun foglio');
-  const xml = files.get(sheetName).toString('utf8');
+  return shared;
+}
+
+function sheetRows(xml, shared) {
   const rows = [];
   for (const rm of xml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
     const row = [];

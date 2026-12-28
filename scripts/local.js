@@ -37,6 +37,8 @@ export const STEPS = [
   { id: 'ath', name: 'Massimi dei 3 anni', script: 'scripts/fetch_ath.js' },
   { id: 'flows', name: 'Flussi e derivati (volumi, put/call, opzioni)', script: 'scripts/fetch_flows.js' },
   { id: 'breadth', name: 'Breadth dei settori S&P 500', script: 'scripts/fetch_breadth.js' },
+  { id: 'forecast', name: 'Previsioni (tassi e utili attesi)', script: 'scripts/fetch_forecast.js' },
+  { id: 'shiller', name: 'Storia S&P 500 dal 1871 (Shiller)', script: 'scripts/fetch_shiller.js' },
   { id: 'industries', name: 'Industrie (SOXX)', script: 'scripts/fetch_industries.js' },
   { id: 'indices', name: 'Breadth degli indici', script: 'scripts/fetch_indices.js', slow: true },
   { id: 'alerts', name: 'Registro degli alert', script: 'scripts/send_alerts.js', after: 'breadth' },
