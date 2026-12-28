@@ -160,22 +160,25 @@ export function runMachine(px, br, L, params = {}) {
   const P = { ...DEFAULT_PARAMS, ...params };
   const { close: c, dd, dp } = px, H = br.pct200;
   const n = c.length, days = new Array(n).fill(null), off = new Array(n).fill(null), events = [], setups = [];
-  let st = 'normal', armed = true, setup = null, trig = null, below = 0, lastReset = Math.max(P.resetFloor, L + P.resetAbove);
+  // L può essere un numero (livello fisso) o un array con il livello di ogni seduta (backtest con i livelli calcolati
+  // solo sul passato, js/analytics.js): una seduta senza livello si salta come una senza dati
+  const LA = Array.isArray(L) ? L : null;
+  let st = 'normal', armed = true, setup = null, trig = null, below = 0, lastReset = LA ? null : Math.max(P.resetFloor, L + P.resetAbove);
   const f1 = (v) => (v < 0 && v.toFixed(1) !== '-0.0' ? '−' : '') + Math.abs(v).toFixed(1).replace('.', ',');
   for (let t = 0; t < n; t++) {
-    const b = H[t];
-    if (b == null || c[t] == null || dp[t] == null || !br.n[t]) { days[t] = null; continue; }
+    const b = H[t], Lt = LA ? LA[t] : L;
+    if (b == null || c[t] == null || dp[t] == null || !br.n[t] || Lt == null) { days[t] = null; continue; }
     const stock = 100 / br.n[t];
     const h = Math.max(P.minRecoveryPoints, P.minRecoveryStocks * stock);
-    const reset = Math.max(P.resetFloor, L + P.resetAbove);
+    const reset = Math.max(P.resetFloor, Lt + P.resetAbove);
     lastReset = reset;
-    below = b <= L ? below + 1 : 0;
+    below = b <= Lt ? below + 1 : 0;
     if (!armed && b >= reset) armed = true;
 
     // segnale fallito: prezzo sotto il minimo della zona blu dopo il trigger, finché non c'è il riarmo;
     // passate le prime `failWindow` sedute serve anche la breadth di nuovo sotto il livello blu
     if (trig && (st === 'trig' || st === 'cool' || !armed)) {
-      if (c[t] < setup.pmin - avgRange(c, t) && (t - trig.t <= P.failWindow || b <= L)) {
+      if (c[t] < setup.pmin - avgRange(c, t) && (t - trig.t <= P.failWindow || b <= Lt)) {
         events.push({ t, code: 'fail', text: 'il prezzo chiude sotto il minimo della zona blu meno un\'escursione media: segnale fallito, si torna in zona blu con regole più severe', setup });
         setup.fails++; setup.trig = null; setup.strict = true; trig = null; st = 'setup';
         // il fallimento avviene su un nuovo minimo: conta per la soglia del fallimento successivo e per la divergenza
@@ -202,7 +205,7 @@ export function runMachine(px, br, L, params = {}) {
       const vShape = k.v;
       if (vShape) conf.push(`breadth oltre ${Math.round(reset)}%`);
       const need = setup.strict || t - setup.t > P.slowSetupSessions ? 2 : 1;
-      if (b >= Math.max(L + h, setup.bmin + P.minRecoveryStocks * stock) && (conf.length >= need || vShape)) {
+      if (b >= Math.max(Lt + h, setup.bmin + P.minRecoveryStocks * stock) && (conf.length >= need || vShape)) {
         st = 'trig'; armed = false; trig = { t, conf };
         setup.trig = trig;
         events.push({ t, code: 'trig', text: `breadth risale a ${f1(b)}% · ${conf.join(' + ')}`, setup });
@@ -214,14 +217,14 @@ export function runMachine(px, br, L, params = {}) {
         st = 'setup';
         setup = { t, bmin: b, tb: t, pmin: c[t], tp: t, dd: dd[t], dp: dp[t], strict: false, fails: 0, trig: null };
         setups.push(setup);
-        events.push({ t, code: 'setup', text: `breadth ${f1(b)}% ≤ livello blu ${L}% · drawdown ${f1(dd[t])}% (${dp[t]}° percentile)`, setup });
+        events.push({ t, code: 'setup', text: `breadth ${f1(b)}% ≤ livello blu ${Lt}% · drawdown ${f1(dd[t])}% (${dp[t]}° percentile)`, setup });
       } else {
-        st = b <= L + P.watchBand || dp[t] >= P.ddWatch ? 'watch' : 'normal';
+        st = b <= Lt + P.watchBand || dp[t] >= P.ddWatch ? 'watch' : 'normal';
       }
     }
     days[t] = st;
     // breadth sotto il livello blu ma fuori dalla zona blu: perché
-    if (b <= L && st !== 'setup') off[t] = st === 'trig' || st === 'cool' ? 'cool' : !armed ? 'rearm' : below < P.setupCloses ? 'closes' : 'dd';
+    if (b <= Lt && st !== 'setup') off[t] = st === 'trig' || st === 'cool' ? 'cool' : !armed ? 'rearm' : below < P.setupCloses ? 'closes' : 'dd';
   }
   return { days, off, events, setups, below, armed, reset: lastReset };
 }

@@ -402,6 +402,7 @@ kbd { font: 600 11px var(--f-mono); color: #000; background: var(--amber); paddi
 button.mini { background: var(--bg); border: 1px solid var(--rule); color: var(--ink-2); font: 600 11px var(--f-mono); padding: 3px 9px; cursor: pointer; justify-self: start; }
 button.mini:hover { color: var(--amber); border-color: var(--amber); }
 .blue-box { display: grid; gap: 8px; }
+.local-save { display: grid; gap: 4px; justify-items: start; border-top: 1px dashed var(--rule); padding-top: 8px; }
 .blue-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .stepper { display: inline-flex; align-items: center; border: 1px solid var(--blue); }
 .stepper button { background: var(--bg); border: 0; color: var(--blue); width: 28px; height: 26px; cursor: pointer; font: 600 15px var(--f-mono); }
@@ -1104,3 +1105,33 @@ th .info { margin-left: 3px; vertical-align: 0; }
 @media print { .info, .infopop { display: none !important; } }
 /* regole degli stati nel riquadro «i» del Monitor: badge e testo affiancati */
 .infopop-t > div { display: grid; grid-template-columns: 118px 1fr; gap: 8px; align-items: start; margin: 0 0 7px; }
+
+/* scheda A Analisi */
+.t.an tr[data-v] { cursor: pointer; }
+.t.an tr.sel td { background: var(--row-hi); }
+.t.an tr.sel td:first-child { box-shadow: inset 3px 0 0 var(--amber); }
+.t.an .small, .an-ep .small { font-size: 11px; }
+.t.an td.hot { color: var(--down); font-weight: 600; }
+.t.an td.warm { color: var(--q-weak); }
+.t.an td.cool { color: var(--q-lead); }
+.t.corrm td.cm { background: rgba(239, 68, 68, calc(var(--a) * 0.55)); }
+.an-read { max-width: 980px; line-height: 1.5; }
+.an-ep { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font: 12px var(--f-mono); }
+.an-ep .when { color: var(--ink-3); margin-right: 6px; }
+.an-chart svg { width: 100%; height: auto; max-height: 190px; display: block; }
+.anline .ax { stroke: var(--rule); }
+.anline .ln { fill: none; stroke: var(--amber); stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.anline .dot { fill: var(--amber); }
+.anline .axlabel { fill: var(--ink-3); font: 11px var(--f-mono); }
+.flag { display: inline-block; font: 600 10.5px var(--f-mono); padding: 1px 5px; margin: 1px 2px 1px 0; color: #000; background: var(--q-weak); white-space: nowrap; }
+.anline .ln2 { fill: none; stroke: var(--blue-light); stroke-width: 1.3; vector-effect: non-scaling-stroke; }
+.anline .dot.ln2 { fill: var(--blue-light); stroke: none; }
+.anline .lg { font: 12px var(--f-mono); fill: var(--amber); }
+.anline .lg.ln2 { fill: var(--blue-light); }
+.flag.up { background: var(--q-lead); }
+.seg.sel-wrap { display: flex; flex-wrap: wrap; margin: 4px 0 8px; }
+.anline .ln3, .anline .ln4, .anline .ln5, .anline .ln6 { fill: none; stroke-width: 1.3; vector-effect: non-scaling-stroke; }
+.anline .ln3 { stroke: var(--q-lead); } .anline .dot.ln3, .anline .lg.ln3 { fill: var(--q-lead); }
+.anline .ln4 { stroke: var(--q-imp); } .anline .dot.ln4, .anline .lg.ln4 { fill: var(--q-imp); }
+.anline .ln5 { stroke: var(--q-lag); } .anline .dot.ln5, .anline .lg.ln5 { fill: var(--q-lag); }
+.anline .ln6 { stroke: var(--ink-2); } .anline .dot.ln6, .anline .lg.ln6 { fill: var(--ink-2); }

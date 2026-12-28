@@ -7,7 +7,9 @@ import { createTitles } from './titles.js';
 import { createEmerging } from './emerging-view.js';
 import { createVix } from './vix-view.js';
 import { createAth } from './ath-view.js';
+import { createAnalysis } from './analysis-view.js';
 import { VERSION, RELEASE, NOTES } from './version.js';
+import { isLocal, startUpdate, updateStatus } from './local.js';
 import { priceMetrics, priceDrawdown, copiedAt } from './metrics.js';
 import { drawRRG, nearestHead, SIZE } from './rrg-chart.js';
 import { drawPerf } from './perf-chart.js';
@@ -18,7 +20,7 @@ import { portfolioIndex, cleanWeights, toHundred } from './portfolio.js';
 import { esc, fmt, sgn, sgnP, pct, dIT, arrow, qPill, QKEY, placeTip, chartWidth, DD_TIP, DDP_TIP, ddpTip } from './format.js';
 
 const $ = (id) => document.getElementById(id);
-const VIEWS = ['mon', 'rrg', 'btm', 'sec', 'tit', 'idx', 'emg', 'vix', 'alr', 'ath']; // ordine delle schede e dei tasti 1-9 (1.5.0), poi 0 Massimi (1.12.0)
+const VIEWS = ['mon', 'rrg', 'btm', 'sec', 'tit', 'idx', 'emg', 'vix', 'alr', 'ath', 'ana']; // ordine delle schede e dei tasti 1-9 (1.5.0), poi 0 Massimi (1.12.0)
 const QORDER = { Improving: 0, Leading: 1, Weakening: 2, Lagging: 3 };
 // La GitHub Action parte alle 22:40 UTC, riprova ogni ora dalle 01:10 alle 06:10 UTC e di nuovo alle 11:40; GitHub fa partire
 // le corse programmate anche con ore di ritardo. Prima di queste ore l'ultima chiusura non è ancora attesa e non conta come ritardo.
@@ -82,7 +84,7 @@ const SHAPE = {
   'config/thresholds.json': ['blue', 'params'], 'data/breadth_latest.json': ['members'], 'data/alerts.json': ['log'],
   'config/indices.json': ['indices'], 'data/indices.json': ['series'], 'data/indices_more.json': ['series'], 'data/capitulation.json': ['series'],
   'data/sector_members.json': ['sectors', 'dates'], 'data/emerging.json': ['series', 'asOf'], 'data/vix.json': ['series', 'asOf'], 'data/ath.json': ['markets'], 'data/ath_history.json': ['series'], 'config/emerging.json': ['indices', 'order'], 'data/prices_global.json': ['dates', 'tickers', 'groups'], 'data/prices_macro.json': ['dates', 'tickers', 'groups'],
-  'data/industries.json': ['dates', 'series'], 'config/industries.json': ['industries'],
+  'data/industries.json': ['dates', 'series'], 'config/industries.json': ['industries'], 'data/flows.json': ['generated'], 'data/hilo.json': ['dates', 'series'],
 };
 const getJSON = (url, optional, fresh) => fetch(url, fresh ? { cache: 'no-cache' } : undefined).catch(() => { throw new Error(`${url}: non raggiungibile`); }).then((r) => {
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
@@ -277,6 +279,8 @@ function init() {
   state.vix = createVix({ $, store, load: () => getJSON('data/vix.json', false, true) });
   // vista 0 Massimi (1.12.0): distanza dal massimo e linea del tempo, dati alla prima apertura, indipendenti dal VIX
   state.ath = createAth({ $, store, loadAth: () => getJSON('data/ath.json', true, true), loadAthHist: () => getJSON('data/ath_history.json', true, true) });
+  // scheda A Analisi: backtest, rischio, flussi e derivati (data/flows.json facoltativo, scaricato alla prima apertura)
+  state.analysis = createAnalysis({ $, sectors: x.sectors, breadth: x.breadth, config: x.config, store, loadFlows: () => getJSON('data/flows.json', true, true), loadHiLo: () => getJSON('data/hilo.json', true, true) });
   // vista 5 Titoli: grandi contro piccoli e titoli del settore, dati alla prima apertura
   state.titles = createTitles({
     $, store, names: Object.fromEntries([...Object.keys(SECTOR_NAMES), ...state.bottom.industries()].map((k) => [k, state.bottom.name(k)])), industries: state.bottom.industries(),
@@ -391,6 +395,7 @@ function renderAll() {
   else if (state.view === 'emg' && state.emerging) state.emerging.render();
   else if (state.view === 'vix') state.vix.render();
   else if (state.view === 'ath') state.ath.render();
+  else if (state.view === 'ana') state.analysis.render();
 }
 
 // ---------- tabella prezzi dell'universo (vista RRG, modalità "Prezzi") ----------
@@ -1002,7 +1007,7 @@ function bind() {
     if (!state.shortcuts || e.target.closest('input, select, textarea') || e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '?') { openHelp(true); return; }
     if (e.key === '/') { e.preventDefault(); $('cmd').focus(); return; }
-    const idx = e.key === '0' ? 9 : +e.key - 1; // tasti 1-9, poi 0 per la decima vista
+    const idx = e.key === '0' ? 9 : e.key === 'a' || e.key === 'A' ? 10 : +e.key - 1; // tasti 1-9, poi 0 per la decima vista e A per l'Analisi
     if (VIEWS[idx]) { setView(VIEWS[idx]); return; }
     if (state.view === 'rrg') {
       if (e.key === 'ArrowLeft') { e.preventDefault(); step(-1); }
@@ -1018,7 +1023,7 @@ function bind() {
     $('cmd').value = '';
     // un nuovo comando toglie l'avviso di quello non trovato
     clearTimeout(cmdErrTimer); $('cmdForm').classList.remove('err'); setPlaceholder();
-    const words = { MON: 'mon', MONITOR: 'mon', RRG: 'rrg', ROT: 'rrg', ROTAZIONE: 'rrg', BTM: 'btm', BOTTOM: 'btm', MAP: 'btm', SEC: 'sec', SETTORE: 'sec', ALRT: 'alr', ALERT: 'alr', IDX: 'idx', INDICI: 'idx', TIT: 'tit', TITOLI: 'tit', EMG: 'emg', EMERGENTI: 'emg', VIX: 'vix', VOLATILITA: 'vix', VOLATILITÀ: 'vix', ATH: 'ath', MAX: 'ath', MASSIMI: 'ath', MASSIMO: 'ath', BOLLE: 'ath' };
+    const words = { MON: 'mon', MONITOR: 'mon', RRG: 'rrg', ROT: 'rrg', ROTAZIONE: 'rrg', BTM: 'btm', BOTTOM: 'btm', MAP: 'btm', SEC: 'sec', SETTORE: 'sec', ALRT: 'alr', ALERT: 'alr', IDX: 'idx', INDICI: 'idx', TIT: 'tit', TITOLI: 'tit', EMG: 'emg', EMERGENTI: 'emg', VIX: 'vix', VOLATILITA: 'vix', VOLATILITÀ: 'vix', ATH: 'ath', MAX: 'ath', MASSIMI: 'ath', MASSIMO: 'ath', BOLLE: 'ath', ANA: 'ana', ANALISI: 'ana', BACKTEST: 'ana', RISCHIO: 'ana', FLUSSI: 'ana' };
     if (!v) return;
     if (v === 'HELP' || v === 'GUIDA') { openHelp(true); return; }
     if (['CHIARO', 'SCURO', 'TEMA'].includes(v)) { setTheme(v === 'TEMA' ? !isLight() : v === 'CHIARO'); return; }
@@ -1072,3 +1077,38 @@ function bind() {
     cmdErrTimer = setTimeout(() => { $('cmdForm').classList.remove('err'); setPlaceholder(); }, 4000);
   };
 }
+
+// ---------- versione locale (scripts/local.js) ----------
+// Pulsante «Aggiorna dati»: il server locale lancia gli script di scaricamento; a fine corsa la pagina si ricarica
+// con i dati nuovi. Su GitHub Pages /api/local non esiste e il pulsante resta nascosto.
+isLocal().then((local) => {
+  if (!local) return;
+  const btn = $('updBtn');
+  btn.hidden = false;
+  let timer = null;
+  const show = (j) => {
+    const steps = j.steps || [], done = steps.filter((x) => x.status !== 'pending' && x.status !== 'running').length;
+    const cur = steps.find((x) => x.status === 'running');
+    if (j.running) {
+      btn.textContent = `Aggiorno ${done + 1}/${steps.length}…`;
+      btn.title = cur ? `In corso: ${cur.name}` : 'Aggiornamento in corso';
+      btn.disabled = true;
+      return true;
+    }
+    if (j.finishedAt) {
+      const bad = steps.filter((x) => x.status === 'error');
+      btn.textContent = bad.length ? `Ricarica (${bad.length} errori)` : 'Ricarica';
+      btn.title = bad.length ? `Non aggiornati: ${bad.map((x) => x.name).join(', ')}. Restano i dati di prima per quei file.` : 'Dati aggiornati: ricarica la pagina per vederli';
+      btn.disabled = false;
+      btn.onclick = () => location.reload();
+    }
+    return false;
+  };
+  const poll = () => updateStatus().then((j) => { if (!show(j)) { clearInterval(timer); timer = null; } }).catch(() => {});
+  btn.onclick = () => {
+    btn.disabled = true;
+    startUpdate().then(() => { if (!timer) timer = setInterval(poll, 3000); poll(); }).catch((e) => { btn.disabled = false; btn.title = `Non partito: ${e.message}`; });
+  };
+  // un aggiornamento già in corso (lanciato da un'altra scheda o all'avvio)
+  updateStatus().then((j) => { if (j.running) { show(j); timer = setInterval(poll, 3000); } }).catch(() => {});
+});
