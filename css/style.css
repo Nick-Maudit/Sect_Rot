@@ -1135,3 +1135,48 @@ th .info { margin-left: 3px; vertical-align: 0; }
 .anline .ln4 { stroke: var(--q-imp); } .anline .dot.ln4, .anline .lg.ln4 { fill: var(--q-imp); }
 .anline .ln5 { stroke: var(--q-lag); } .anline .dot.ln5, .anline .lg.ln5 { fill: var(--q-lag); }
 .anline .ln6 { stroke: var(--ink-2); } .anline .dot.ln6, .anline .lg.ln6 { fill: var(--ink-2); }
+
+/* scheda P Previsioni */
+.fc-p, .fc-ctl, #fcBody > .fold, #fcBody > .fc-two { margin: 12px 0; }
+#fcBody > .fc-two > .panel { margin: 0; }
+.fc-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+@media (max-width: 1000px) { .fc-two { grid-template-columns: minmax(0, 1fr); } }
+.fc-warn { margin: 10px 0; padding: 7px 10px; border-left: 3px solid var(--q-weak); background: var(--panel-2); color: var(--ink); }
+.fc-read { margin: 10px 0; color: var(--ink-2); }
+.fc-p .an-read { margin-top: 8px; }
+.fc-ctl input[type="range"] { width: 110px; accent-color: var(--amber); vertical-align: middle; }
+.fc-ctl select { background: var(--bg); border: 1px solid var(--rule); padding: 3px 6px; }
+.fc-ctl output { display: inline-block; min-width: 58px; }
+.t td.fc-wrap { white-space: normal; min-width: 170px; vertical-align: top; }
+.t td.fc-on { background: var(--row-hi); }
+.t tr[data-asset], svg.fc .row { cursor: pointer; }
+.t.fc-mx td.hm, .t.fc-mx td.pr { color: var(--ink); border-left: 2px solid var(--bg); }
+.t.fc-mx td.hm[data-sg="u"] { background: color-mix(in srgb, var(--up) var(--h), transparent); }
+.t.fc-mx td.hm[data-sg="d"] { background: color-mix(in srgb, var(--down) var(--h), transparent); }
+.t.fc-mx td.pr { background: color-mix(in srgb, var(--blue-light) var(--h), transparent); }
+.fc-pr { width: 4.2em; padding: 2px 4px; text-align: right; background: var(--bg); color: var(--ink); border: 1px solid var(--rule); }
+.fc-src { display: grid; gap: 8px; max-width: 980px; }
+svg.fc { display: block; width: 100%; height: auto; }
+.fc .g { stroke: var(--grid); }
+.fc .zero, .fc .now { stroke: var(--chart-axis); }
+.fc .now { stroke-dasharray: 2 3; }
+.fc .ref { stroke: var(--ink-2); stroke-dasharray: 4 3; }
+.fc .ax { fill: var(--ink-3); font: 11px var(--f-mono); }
+.fc .lb { fill: var(--ink-2); font: 12px var(--f-ui); }
+.fc .lb.on { fill: var(--ink); font-weight: 700; }
+.fc .vl { fill: var(--ink); font: 11px var(--f-mono); }
+.fc .hist { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+.fc .mid { fill: none; stroke: var(--amber); stroke-width: 2; }
+.fc .b80, .fc-k80 { fill: var(--amber); fill-opacity: 0.14; }
+.fc .b50, .fc-k50 { fill: var(--amber); fill-opacity: 0.2; }
+.fc-k80 { background: var(--amber); opacity: 0.2; }
+.fc-k50 { background: var(--amber); opacity: 0.45; }
+.fc .pt { fill: var(--amber); stroke: var(--bg); stroke-width: 2; }
+.fc .bk { fill: var(--blue-light); stroke: var(--bg); stroke-width: 1; fill-opacity: 0.85; }
+.fc .hit { fill: transparent; }
+.fc .row:hover .hit { fill: var(--row-hi); }
+.fc .w80 { stroke: var(--chart-trail); stroke-width: 1.5; }
+.fc .rng, .fc-krng { fill: var(--amber); fill-opacity: 0.35; }
+.fc-krng { background: var(--amber); opacity: 0.4; }
+.fc .c1 { fill: var(--amber); } .fc .c2 { fill: var(--blue-light); } .fc .c3 { fill: var(--q-lead); }
+.fc .pos { fill: var(--blue-light); } .fc .neg { fill: var(--amber); }

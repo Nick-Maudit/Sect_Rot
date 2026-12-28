@@ -95,6 +95,7 @@
     <button type="button" role="tab" id="tab-alr" data-view="alr" aria-controls="v-alr" aria-selected="false" tabindex="-1">9 Alert</button>
     <button type="button" role="tab" id="tab-ath" data-view="ath" aria-controls="v-ath" aria-selected="false" tabindex="-1">0 Massimi</button>
     <button type="button" role="tab" id="tab-ana" data-view="ana" aria-controls="v-ana" aria-selected="false" tabindex="-1">A Analisi</button>
+    <button type="button" role="tab" id="tab-fc" data-view="fc" aria-controls="v-fc" aria-selected="false" tabindex="-1">P Previsioni</button>
   </div>
   </nav>
 
@@ -450,6 +451,11 @@
     <p class="srcline" id="vxSrc">VIX e VIX3M © Cboe, da FRED · indici e credito: Yahoo Finance · idea di Massimo Rea (<a href="https://quant-rea.com/it/" target="_blank" rel="noopener">quant-rea.com</a>); struttura a termine e credito da Stefano Serafini (Swiss Capital School) · <a href="guida.html#fonti-vix" target="_blank" rel="noopener">Fonti e note ↗</a></p>
   </section>
   <!-- 0 MASSIMI (1.12.0) -->
+  <section class="view" id="v-fc" role="tabpanel" aria-labelledby="tab-fc" hidden>
+    <p class="note">Prezzo = utili attesi × multiplo, per S&amp;P 500 e settori. Stime con molta incertezza: contesto, non un consiglio d'investimento, e non cambiano stati, livelli né alert.</p>
+    <div id="fcBody"></div>
+  </section>
+
   <section class="view" id="v-ana" role="tabpanel" aria-labelledby="tab-ana" hidden>
     <p class="note">Approfondimenti di contesto: non cambiano stati, livelli né alert.</p>
     <div class="panel">

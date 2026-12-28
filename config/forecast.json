@@ -1,0 +1,81 @@
+{
+  "_comment": "Scheda P Previsioni: fotografia dei dati di partenza con data e fonte, e ipotesi del modello. I dati (snapshot, market, targets, record, erpHistory) vengono dalle fonti citate; tutto ciò che sta in «assumptions» è una scelta del modello, modificabile qui. js/forecast.js spiega come si usano.",
+  "snapshot": {
+    "date": "2026-12-10",
+    "source": "FactSet Earnings Insight, 11/12/2026",
+    "url": "https://advantage.factset.com/hubfs/Website/Resources%20Section/Research%20Desk/Earnings%20Insight/EarningsInsight_121126.pdf",
+    "source20": "J.P. Morgan Guide to the Markets, 30/09/2026 (media a 20 anni del P/E, peso e rendimento da dividendo)",
+    "url20": "https://am.jpmorgan.com/content/dam/jpm-am-aem/global/en/insights/market-insights/guide-to-the-markets/mi-guide-to-the-markets-us.pdf",
+    "maxAgeDays": 45,
+    "spxClose": 7046.57,
+    "assets": {
+      "SPX":  { "pe": 16.6, "pe5": 19.7, "pe10": 19.1, "pe20": 16.5, "g26": 34.4, "g27": 16.3, "weight": 100,  "dy": 1.4, "margin": 15.0, "margin5": 12.6 },
+      "XLK":  { "pe": 15.1, "pe5": 25.2, "pe10": 23.1, "pe20": 18.8, "g26": 58.6, "g27": 43.0, "weight": 39.7, "dy": 0.6, "margin": 33.1, "margin5": 25.9 },
+      "XLC":  { "pe": 16.4, "pe5": 18.2, "pe10": 17.7, "pe20": 16.0, "g26": 51.4, "g27": -8.1, "weight": 9.9,  "dy": 0.7, "margin": null, "margin5": null },
+      "XLY":  { "pe": 23.7, "pe5": 25.7, "pe10": 25.6, "pe20": 20.9, "g26": 35.0, "g27": -3.8, "weight": 8.6,  "dy": 2.3, "margin": null, "margin5": null },
+      "XLP":  { "pe": 23.1, "pe5": 20.9, "pe10": 20.2, "pe20": 18.1, "g26": 9.3,  "g27": 5.9,  "weight": 4.4,  "dy": 2.7, "margin": null, "margin5": null },
+      "XLE":  { "pe": 12.0, "pe5": 12.6, "pe10": 10.4, "pe20": 13.9, "g26": 112.8, "g27": -11.3, "weight": 3.4, "dy": 2.7, "margin": 14.4, "margin5": 10.1 },
+      "XLF":  { "pe": 14.1, "pe5": 14.6, "pe10": 14.0, "pe20": 13.0, "g26": 15.3, "g27": 8.1,  "weight": 11.4, "dy": 2.0, "margin": null, "margin5": null },
+      "XLV":  { "pe": 18.7, "pe5": 17.5, "pe10": 16.7, "pe20": 15.1, "g26": 2.6,  "g27": 22.3, "weight": 9.3,  "dy": 1.9, "margin": null, "margin5": null },
+      "XLI":  { "pe": 21.3, "pe5": 21.0, "pe10": 20.1, "pe20": 17.1, "g26": 12.7, "g27": 14.7, "weight": 8.0,  "dy": 1.4, "margin": null, "margin5": null },
+      "XLB":  { "pe": 16.4, "pe5": 18.0, "pe10": 17.8, "pe20": 15.9, "g26": 34.9, "g27": 12.6, "weight": 1.7,  "dy": 1.7, "margin": null, "margin5": null },
+      "XLRE": { "pe": 17.5, "pe5": 17.9, "pe10": 18.6, "pe20": 18.6, "g26": 10.6, "g27": 5.9,  "weight": 1.7,  "dy": 3.8, "margin": 32.8, "margin5": 35.2 },
+      "XLU":  { "pe": 16.7, "pe5": 17.9, "pe10": 18.0, "pe20": 16.1, "g26": 14.6, "g27": 7.5,  "weight": 1.9,  "dy": 3.3, "margin": 11.6, "margin5": 13.6 }
+    }
+  },
+  "market": {
+    "date": "2026-12-24",
+    "spx": 7430.93, "y10": 5.04, "tips10": 2.87,
+    "source": "chiusura S&P 500 e tassi a 10 anni (nominale e TIPS) del 24/12/2026: FinanceFeeds, Treasury Rate Watch",
+    "urls": ["https://financefeeds.com/sp-500-ends-christmas-week-at-7431-goldman-and-morgan-stanley-both-target-8700-for-2027/", "https://treasuryratewatch.com/daily/tips-real-yields"]
+  },
+  "erpHistory": {
+    "source": "Damodaran (NYU Stern), premio implicito FCFE a fine anno; valore corrente al 01/12/2026",
+    "url": "https://pages.stern.nyu.edu/~adamodar/New_Home_Page/datafile/histimpl.html",
+    "now": 4.62, "nowDate": "2026-12-01", "avg65": 4.25,
+    "years": { "2005": 4.08, "2006": 4.16, "2007": 4.37, "2008": 6.43, "2009": 4.36, "2010": 5.20, "2011": 6.01, "2012": 5.78, "2013": 4.96, "2014": 5.78, "2015": 6.12, "2016": 5.69, "2017": 5.08, "2018": 5.96, "2019": 5.20, "2020": 4.72, "2021": 4.24, "2022": 5.94, "2023": 4.60, "2024": 4.33, "2025": 4.23 }
+  },
+  "analystError": {
+    "source": "FactSet, stima di inizio anno contro utile finale, 2001-2025",
+    "url": "https://insight.factset.com/are-industry-analysts-overestimating-sp-500-eps-for-2027",
+    "avg": 5.9, "avgNoCrisis": 0.6, "years": 25, "crises": { "2001": 36, "2008": 43, "2009": 29, "2020": 27 }
+  },
+  "targets": {
+    "source": "aktiencheck.de, situazione al 22/12/2026; EPS e multiplo di Morgan Stanley e utili di JPMorgan e Deutsche Bank da FinanceFeeds, 24/12/2026",
+    "url": "https://aktiencheck.de/en/artikel/sp-500-prognose-2027-22-12-2026",
+    "for": "2027-12-31",
+    "list": [
+      { "n": "Deutsche Bank", "v": 9000, "eps": 430, "epsYear": 2027 }, { "n": "UBS Research", "v": 8900 }, { "n": "Fundstrat", "v": 8900 },
+      { "n": "Goldman Sachs", "v": 8700, "eps": 415, "epsYear": 2027 }, { "n": "Morgan Stanley", "v": 8700, "eps": 458, "epsYear": 2028 }, { "n": "Barclays", "v": 8700, "eps": 434, "epsYear": 2027 },
+      { "n": "Oppenheimer", "v": 8550, "eps": 427, "epsYear": 2027 }, { "n": "Yardeni Research", "v": 8500 }, { "n": "HSBC", "v": 8500 }, { "n": "Société Générale", "v": 8500 }, { "n": "Scotiabank", "v": 8500 },
+      { "n": "Seaport Research", "v": 8400 }, { "n": "Citigroup", "v": 8300, "eps": 415, "epsYear": 2027 }, { "n": "Wells Fargo Investment Institute", "v": 8300 }, { "n": "Wells Fargo", "v": 8200 }, { "n": "Jefferies", "v": 8200 },
+      { "n": "RBC", "v": 8050 }, { "n": "Ned Davis Research", "v": 8000 }, { "n": "Bank of America", "v": 7800 }, { "n": "JPMorgan", "v": 7700, "eps": 415, "epsYear": 2027 }, { "n": "UBS Wealth Management", "v": 7700 },
+      { "n": "Stifel", "v": 7000, "eps": 415, "epsYear": 2027 }, { "n": "Capital Economics", "v": 6500 }
+    ]
+  },
+  "record": {
+    "source": "FactSet: obiettivo bottom-up degli analisti a inizio anno contro chiusura di fine anno",
+    "note": "Media 2006-2025: obiettivo più alto della chiusura del 5,4%, sopra in 10 anni e sotto in 10",
+    "years": [[2017, 2459.77, 2673.61], [2018, 2880.87, 2506.85], [2019, 3118.13, 3230.78], [2020, 3442.72, 3756.07], [2021, 4001.20, 4766.18], [2022, 5241.63, 3839.50], [2023, 4499.32, 4769.83], [2024, 5131.91, 5881.63], [2025, 6725.52, 6845.50]]
+  },
+  "assumptions": {
+    "trendGrowth": 7.0,
+    "growthPersistence": 0.15,
+    "realGrowth": 2.0,
+    "fadeYears": 2.5,
+    "halfLife": 4,
+    "ratePass": 0.5,
+    "recession": { "epsForward": -22, "pe": -8 },
+    "epsVol": 6,
+    "epsPeCorr": -0.2,
+    "volBlend": 0.5,
+    "betaShrink": 0.5,
+    "payout": { "SPX": 0.75, "XLK": 0.8, "XLC": 0.75, "XLY": 0.75, "XLP": 0.85, "XLE": 0.7, "XLF": 0.7, "XLV": 0.8, "XLI": 0.75, "XLB": 0.7, "XLRE": 0.75, "XLU": 0.65 },
+    "scenarios": [
+      { "id": "rec", "name": "Recessione", "p": 15, "eps": -22, "dy": -120, "derp": 100, "note": "utili attesi giù come nel 2020, tassi in calo, premio per il rischio in salita" },
+      { "id": "tassi", "name": "Tassi più alti", "p": 20, "eps": 0, "dy": 75, "derp": 0, "note": "inflazione persistente, la Fed alza ancora" },
+      { "id": "base", "name": "Base", "p": 45, "eps": 4, "dy": 0, "derp": 0, "note": "utili come negli anni senza crisi, sopra la tendenza media che comprende le recessioni; tassi fermi" },
+      { "id": "dist", "name": "Distensione", "p": 20, "eps": 7, "dy": -50, "derp": -25, "note": "inflazione in calo, tassi più bassi, più appetito per il rischio" }
+    ]
+  }
+}
