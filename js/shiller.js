@@ -67,6 +67,19 @@ function base(D) {
   return { N, pe, growth, erp, lpe, lcape, pe10: rolling(lpe, 120), pe20: rolling(lpe, 240), cape20: rolling(lcape, 240), erp20: rolling(erp, 240) };
 }
 
+/** Funzione i → previsioni a n mesi (rendimento logaritmico del prezzo) di ogni metodo, con i soli dati noti nel mese i; null se manca storia */
+export function forecastsAt(D, n, { halfLife = 8, window = 'mix' } = {}, B = base(D)) {
+  const w = reversion(n / 12, halfLife);
+  return (i) => {
+    const ref = window === '10' ? B.pe10[i] : window === '20' ? B.pe20[i] : B.pe10[i] == null || B.pe20[i] == null ? null : (B.pe10[i] + B.pe20[i]) / 2;
+    if ([ref, B.growth[i], B.erp20[i], B.cape20[i]].some((x) => x == null)) return null;
+    const g = B.growth[i] * (n / 12), ey = 1 / B.pe[i];
+    const f = { still: 0, flat: g, mean: g + w * (ref - B.lpe[i]), cape: g + w * (B.cape20[i] - B.lcape[i]), gordon: g + Math.log(ey / Math.max(Math.min(ey, 0.01), ey + w * (B.erp20[i] - B.erp[i]))) };
+    f.mix = (f.flat + f.mean + f.gordon) / 3;
+    return f;
+  };
+}
+
 /**
  * Previsioni mese per mese dal mese `start` (scadute prima della posizione `end`) e loro errori (rendimento logaritmico vero meno previsto).
  * @returns {{from, to, h: {[k]: {n, methods: {[m]: {mae, r2, bias}}, flatErr: {p10, p90}}}, last: object[]}}
@@ -76,13 +89,11 @@ export function study(D, { start = '1950-01', halfLife = 8, window = 'mix', end 
   const B = base(D), i0 = Math.max(0, indexOf(D.m0, start)), out = {};
   let to = null;
   for (const [k, n] of Object.entries(STUDY_H)) {
-    const w = reversion(n / 12, halfLife), err = Object.fromEntries(Object.keys(STUDY_METHODS).map((m) => [m, []]));
+    const at = forecastsAt(D, n, { halfLife, window }, B), err = Object.fromEntries(Object.keys(STUDY_METHODS).map((m) => [m, []]));
     for (let i = i0; i + n < end; i++) {
-      const ref = window === '10' ? B.pe10[i] : window === '20' ? B.pe20[i] : B.pe10[i] == null || B.pe20[i] == null ? null : (B.pe10[i] + B.pe20[i]) / 2;
-      if ([ref, B.growth[i], B.erp20[i], B.cape20[i]].some((x) => x == null)) continue;
-      const g = B.growth[i] * (n / 12), ey = 1 / B.pe[i], y = Math.log(D.p[i + n] / D.p[i]);
-      const f = { still: 0, flat: g, mean: g + w * (ref - B.lpe[i]), cape: g + w * (B.cape20[i] - B.lcape[i]), gordon: g + Math.log(ey / Math.max(Math.min(ey, 0.01), ey + w * (B.erp20[i] - B.erp[i]))) };
-      f.mix = (f.flat + f.mean + f.gordon) / 3;
+      const f = at(i);
+      if (!f) continue;
+      const y = Math.log(D.p[i + n] / D.p[i]);
       for (const m of Object.keys(f)) err[m].push(y - f[m]);
       to = i;
     }

@@ -85,7 +85,7 @@ const SHAPE = {
   'config/thresholds.json': ['blue', 'params'], 'data/breadth_latest.json': ['members'], 'data/alerts.json': ['log'],
   'config/indices.json': ['indices'], 'data/indices.json': ['series'], 'data/indices_more.json': ['series'], 'data/capitulation.json': ['series'],
   'data/sector_members.json': ['sectors', 'dates'], 'data/emerging.json': ['series', 'asOf'], 'data/vix.json': ['series', 'asOf'], 'data/ath.json': ['markets'], 'data/ath_history.json': ['series'], 'config/emerging.json': ['indices', 'order'], 'data/prices_global.json': ['dates', 'tickers', 'groups'], 'data/prices_macro.json': ['dates', 'tickers', 'groups'],
-  'data/industries.json': ['dates', 'series'], 'config/industries.json': ['industries'], 'data/flows.json': ['generated'], 'data/hilo.json': ['dates', 'series'], 'config/forecast.json': ['snapshot', 'assumptions'], 'data/forecast.json': ['generated'], 'data/forecast_log.json': ['entries'], 'data/shiller.json': ['m0', 'p', 'e', 'cape'],
+  'data/industries.json': ['dates', 'series'], 'config/industries.json': ['industries'], 'data/flows.json': ['generated'], 'data/hilo.json': ['dates', 'series'], 'config/forecast.json': ['snapshot', 'assumptions'], 'data/forecast.json': ['generated'], 'data/forecast_log.json': ['entries'], 'data/shiller.json': ['m0', 'p', 'e', 'cape'], 'config/valuation.json': ['damodaran', 'aqr', 'asness'],
 };
 const getJSON = (url, optional, fresh) => fetch(url, fresh ? { cache: 'no-cache' } : undefined).catch(() => { throw new Error(`${url}: non raggiungibile`); }).then((r) => {
   if (!r.ok) throw new Error(`${url}: HTTP ${r.status}`);
@@ -283,7 +283,7 @@ function init() {
   // scheda A Analisi: backtest, rischio, flussi e derivati (data/flows.json facoltativo, scaricato alla prima apertura)
   state.analysis = createAnalysis({ $, sectors: x.sectors, breadth: x.breadth, config: x.config, store, loadFlows: () => getJSON('data/flows.json', true, true), loadHiLo: () => getJSON('data/hilo.json', true, true) });
   // scheda P Previsioni: utili × multiplo per S&P 500 e settori (data/forecast.json e il registro sono facoltativi)
-  state.forecast = createForecast({ $, sectors: x.sectors, store, loadConfig: () => getJSON('config/forecast.json', false, true), loadLive: () => getJSON('data/forecast.json', true, true), loadLog: () => getJSON('data/forecast_log.json', true, true), loadVix: () => getJSON('data/vix.json', true, true), loadShiller: () => getJSON('data/shiller.json', true, true) });
+  state.forecast = createForecast({ $, sectors: x.sectors, store, loadConfig: () => getJSON('config/forecast.json', false, true), loadLive: () => getJSON('data/forecast.json', true, true), loadLog: () => getJSON('data/forecast_log.json', true, true), loadVix: () => getJSON('data/vix.json', true, true), loadShiller: () => getJSON('data/shiller.json', true, true), loadValuation: () => getJSON('config/valuation.json', true, true) });
   // vista 5 Titoli: grandi contro piccoli e titoli del settore, dati alla prima apertura
   state.titles = createTitles({
     $, store, names: Object.fromEntries([...Object.keys(SECTOR_NAMES), ...state.bottom.industries()].map((k) => [k, state.bottom.name(k)])), industries: state.bottom.industries(),

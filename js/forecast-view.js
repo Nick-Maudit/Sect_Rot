@@ -8,6 +8,7 @@ import {
   scenarioReturn, bandCoverage, scoreLog, decompose, impliedGrowth, nextGrowth, refPE,
 } from './forecast.js';
 import { STUDY_H, STUDY_METHODS, study, byCape, calibration, capeSeries } from './shiller.js';
+import { createValuation } from './valuation-view.js';
 import { decodeDates, deltaDecode } from './indexdata.js';
 import { esc, fmt, sgn, sgnP, pct, dIT } from './format.js';
 
@@ -35,22 +36,23 @@ const table = (html, cls = '') => `<div class="tscroll" tabindex="0"><table clas
 const heat = (x, full) => (x == null ? '' : ` style="--h:${Math.round(55 * Math.min(1, Math.abs(x) / full))}%" data-sg="${x >= 0 ? 'u' : 'd'}"`);
 
 export function createForecast(ctx) {
-  const { $, sectors, store, loadConfig, loadLive, loadLog, loadVix, loadShiller } = ctx;
-  const S0 = { h: '12M', s: 'SPX', eps: DEFAULTS.eps, win: DEFAULTS.window, hl: DEFAULTS.halfLife, dy: 0, derp: 0, src: 'auto', probs: null, from: '1950' };
+  const { $, sectors, store, loadConfig, loadLive, loadLog, loadVix, loadShiller, loadValuation } = ctx;
+  const S0 = { h: '12M', s: 'SPX', eps: DEFAULTS.eps, win: DEFAULTS.window, hl: DEFAULTS.halfLife, dy: 0, derp: 0, src: 'auto', probs: null, from: '1950', pg: 'fc' };
   const st = { ...S0, ...(store.get('fc', {}) || {}) };
-  if (!HORIZONS[st.h]) st.h = S0.h; if (!ASSETS.includes(st.s)) st.s = S0.s; if (!EPS_METHODS[st.eps]) st.eps = S0.eps; if (!WIN[st.win]) st.win = S0.win; if (!(st.hl in HL)) st.hl = S0.hl; if (!['1950', '1990'].includes(st.from)) st.from = S0.from;
+  if (!HORIZONS[st.h]) st.h = S0.h; if (!ASSETS.includes(st.s)) st.s = S0.s; if (!EPS_METHODS[st.eps]) st.eps = S0.eps; if (!WIN[st.win]) st.win = S0.win; if (!(st.hl in HL)) st.hl = S0.hl; if (!['1950', '1990'].includes(st.from)) st.from = S0.from; if (!['fc', 'cmp'].includes(st.pg)) st.pg = S0.pg;
   st.dy = Math.max(-200, Math.min(200, +st.dy || 0)); st.derp = Math.max(-150, Math.min(150, +st.derp || 0));
   const save = () => store.set('fc', st);
-  let cfg = null, live = null, log = null, spx = null, hist = null, loading = null, error = null, M = null;
+  let cfg = null, live = null, log = null, spx = null, hist = null, val = null, loading = null, error = null, M = null;
   const cover = new Map(), studies = new Map();
   // larghezza dei grafici in px reali: sul telefono i testi restano leggibili; due colonne sopra i 1000 px come nel CSS
   const chartW = (half) => { const w = $('fcBody').clientWidth - 24; return Math.max(300, Math.round(half && window.innerWidth > 1000 ? w / 2 - 12 : w)); };
+  const valuation = createValuation({ ui: { P, lvl, link, panel, table, niceTicks }, chartW });
   const visible = () => !$('v-fc').hidden;
 
   function render() {
     if (!loading) {
-      loading = Promise.all([loadConfig(), loadLive().catch(() => null), loadLog().catch(() => null), loadVix().catch(() => null), loadShiller().catch(() => null)]).then(([c, l, g, v, z]) => {
-        cfg = c; live = l; log = g; hist = z && z.p && z.p.length ? z : null;
+      loading = Promise.all([loadConfig(), loadLive().catch(() => null), loadLog().catch(() => null), loadVix().catch(() => null), loadShiller().catch(() => null), loadValuation().catch(() => null)]).then(([c, l, g, v, z, q]) => {
+        cfg = c; live = l; log = g; hist = z && z.p && z.p.length ? z : null; val = q;
         const x = v && v.series && v.series.SPX;
         if (x) spx = { dates: decodeDates(x.d0, x.gaps), val: deltaDecode(x.cd, x.ps || 1) };
       }).catch((e) => { error = e; loading = null; }).finally(() => { if (visible()) draw(); });
@@ -71,15 +73,19 @@ export function createForecast(ctx) {
     const box = $('fcBody');
     if (!cfg) { box.innerHTML = `<p class="note loading">${error ? `Dati non disponibili: ${esc(error.message)}` : 'Caricamento delle previsioni…'}</p>`; return; }
     M = compute();
-    box.innerHTML = [warnings(), controls(), summary(), '<div class="fc-two">', fanPanel(), sectorChart(), '</div>', sectorTable(), matrixMethods(), matrixCross(), matrixGrid(),
+    if (st.pg === 'cmp') { box.innerHTML = pages() + warnings() + valuation.render({ M, cfg, val, hist, changed: changedOpts() }); bind(box); return; }
+    box.innerHTML = [pages(), warnings(), controls(), summary(), '<div class="fc-two">', fanPanel(), sectorChart(), '</div>', sectorTable(), matrixMethods(), matrixCross(), matrixGrid(),
       attribution(), scenarios(), gordon(), banks(), history(), checks(), objections(), sources()].join('');
     bind(box);
   }
 
   const warnings = () => (M.inp.warn.length ? `<p class="note fc-warn">${M.inp.warn.map(esc).join(' ')}</p>` : '');
 
+  const changedOpts = () => ['eps', 'win', 'hl', 'dy', 'derp', 'src'].some((k) => String(st[k]) !== String(S0[k]));
+  const pages = () => `<div class="controls fc-pages">${seg('pg', [['fc', 'Previsioni 3, 6 e 12 mesi'], ['cmp', 'Confronto: Damodaran e Asness', 'Tre metodi separati, che non entrano nelle previsioni']], st.pg, 'Pagina')}</div>`;
+
   function controls() {
-    const A = cfg.assumptions, changed = ['eps', 'win', 'hl', 'dy', 'derp', 'src'].some((k) => String(st[k]) !== String(S0[k])) || st.probs;
+    const A = cfg.assumptions, changed = changedOpts() || st.probs;
     const sl = (id, label, min, max, step, tip) => `<label class="ctl" title="${esc(tip)}">${label} <input type="range" data-sl="${id}" min="${min}" max="${max}" step="${step}" value="${st[id]}"> <output class="num">${sgn(+st[id], 0)} pb</output></label>`;
     return `<div class="panel fc-ctl"><div class="controls">
       ${seg('h', Object.keys(HORIZONS).map((k) => [k, k]), st.h, 'Orizzonte')}

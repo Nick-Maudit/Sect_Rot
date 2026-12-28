@@ -1182,3 +1182,5 @@ svg.fc { display: block; width: 100%; height: auto; }
 .fc .pos { fill: var(--blue-light); } .fc .neg { fill: var(--amber); }
 .t tr.fc-cur td { background: var(--row-hi); }
 .fc-p .pb > .note + .fc-two { margin-top: 14px; }
+.fc-pages { margin: 10px 0; }
+.fc-two .tscroll + .note { margin-top: 12px; }
