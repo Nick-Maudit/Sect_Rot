@@ -13,7 +13,8 @@
  *
  * Multiplo (PE_METHODS). Gordon: P/E = k / (r − g), con k quota di utili distribuita (dividendi e riacquisti).
  *  - flat: multiplo fermo, il termine di paragone difficile da battere a un anno (Goyal, Welch, Zafirov 2024);
- *  - mean: ritorno parziale alla media storica, con tempo di dimezzamento `halfLife`;
+ *  - mean: ritorno parziale alla media storica, con tempo di dimezzamento `halfLife` (8 anni: sui dati di Shiller dal 1950
+ *    i ritorni più veloci hanno sbagliato di più, vedi js/shiller.js);
  *  - gordonMkt: Gordon calibrato sul prezzo di oggi: si ricava r − g implicito e lo si sposta con tassi e premio al rischio;
  *  - gordonFund: Gordon assoluto con r dal CAPM e crescita in due stadi (modello H, Fuller e Hsia 1984), avvicinato in parte;
  *  - rel: solo settori, P/E relativo all'S&P 500 che torna in parte alla sua media.
@@ -181,7 +182,7 @@ export function buildInputs({ config, live = null, sectors, spx = null, source =
 }
 
 // ---------- modello ----------
-export const DEFAULTS = { eps: 'corr', window: 'mix', halfLife: 4, dy: 0, derp: 0 };
+export const DEFAULTS = { eps: 'corr', window: 'mix', halfLife: 8, dy: 0, derp: 0 };
 
 /** Media storica del P/E nella finestra scelta; «mix» = media geometrica di 10 e 20 anni */
 export const refPE = (a, window) => (window === '10' ? a.pe10 : window === '20' ? a.pe20 : Math.sqrt(a.pe10 * a.pe20));

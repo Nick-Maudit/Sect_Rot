@@ -1180,3 +1180,5 @@ svg.fc { display: block; width: 100%; height: auto; }
 .fc-krng { background: var(--amber); opacity: 0.4; }
 .fc .c1 { fill: var(--amber); } .fc .c2 { fill: var(--blue-light); } .fc .c3 { fill: var(--q-lead); }
 .fc .pos { fill: var(--blue-light); } .fc .neg { fill: var(--amber); }
+.t tr.fc-cur td { background: var(--row-hi); }
+.fc-p .pb > .note + .fc-two { margin-top: 14px; }

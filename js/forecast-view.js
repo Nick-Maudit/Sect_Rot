@@ -7,12 +7,13 @@ import {
   HORIZONS, SECTORS, ASSETS, EPS_METHODS, PE_METHODS, DEFAULTS, buildInputs, marketState, forecast, distribution, probBeat,
   scenarioReturn, bandCoverage, scoreLog, decompose, impliedGrowth, nextGrowth, refPE,
 } from './forecast.js';
+import { STUDY_H, STUDY_METHODS, study, byCape, calibration, capeSeries } from './shiller.js';
 import { decodeDates, deltaDecode } from './indexdata.js';
 import { esc, fmt, sgn, sgnP, pct, dIT } from './format.js';
 
 const NAMES = { SPX: 'S&P 500', XLK: 'Tecnologia', XLC: 'Comunicazione', XLY: 'Discrezionali', XLP: 'Beni di consumo', XLE: 'Energia', XLF: 'Finanziari', XLV: 'Salute', XLI: 'Industriali', XLB: 'Materiali', XLRE: 'Immobiliare', XLU: 'Utility' };
 const H_LABEL = { '3M': '3 mesi', '6M': '6 mesi', '12M': '12 mesi' };
-const HL = { 2: 'Veloce', 4: 'Lenta', 8: 'Molto lenta', 0: 'Nessuna' };
+const HL = { 2: 'Veloce', 4: 'Media', 8: 'Lenta', 0: 'Nessuna' };
 const WIN = { mix: '10 e 20 anni', 10: '10 anni', 20: '20 anni' };
 const SRC = {
   aqr: ['Asness 2003', 'https://www.aqr.com/library/journal-articles/fight-the-fed-model'],
@@ -34,22 +35,22 @@ const table = (html, cls = '') => `<div class="tscroll" tabindex="0"><table clas
 const heat = (x, full) => (x == null ? '' : ` style="--h:${Math.round(55 * Math.min(1, Math.abs(x) / full))}%" data-sg="${x >= 0 ? 'u' : 'd'}"`);
 
 export function createForecast(ctx) {
-  const { $, sectors, store, loadConfig, loadLive, loadLog, loadVix } = ctx;
-  const S0 = { h: '12M', s: 'SPX', eps: DEFAULTS.eps, win: DEFAULTS.window, hl: DEFAULTS.halfLife, dy: 0, derp: 0, src: 'auto', probs: null };
+  const { $, sectors, store, loadConfig, loadLive, loadLog, loadVix, loadShiller } = ctx;
+  const S0 = { h: '12M', s: 'SPX', eps: DEFAULTS.eps, win: DEFAULTS.window, hl: DEFAULTS.halfLife, dy: 0, derp: 0, src: 'auto', probs: null, from: '1950' };
   const st = { ...S0, ...(store.get('fc', {}) || {}) };
-  if (!HORIZONS[st.h]) st.h = S0.h; if (!ASSETS.includes(st.s)) st.s = S0.s; if (!EPS_METHODS[st.eps]) st.eps = S0.eps; if (!WIN[st.win]) st.win = S0.win; if (!(st.hl in HL)) st.hl = S0.hl;
+  if (!HORIZONS[st.h]) st.h = S0.h; if (!ASSETS.includes(st.s)) st.s = S0.s; if (!EPS_METHODS[st.eps]) st.eps = S0.eps; if (!WIN[st.win]) st.win = S0.win; if (!(st.hl in HL)) st.hl = S0.hl; if (!['1950', '1990'].includes(st.from)) st.from = S0.from;
   st.dy = Math.max(-200, Math.min(200, +st.dy || 0)); st.derp = Math.max(-150, Math.min(150, +st.derp || 0));
   const save = () => store.set('fc', st);
-  let cfg = null, live = null, log = null, spx = null, loading = null, error = null, M = null;
-  const cover = new Map();
+  let cfg = null, live = null, log = null, spx = null, hist = null, loading = null, error = null, M = null;
+  const cover = new Map(), studies = new Map();
   // larghezza dei grafici in px reali: sul telefono i testi restano leggibili; due colonne sopra i 1000 px come nel CSS
   const chartW = (half) => { const w = $('fcBody').clientWidth - 24; return Math.max(300, Math.round(half && window.innerWidth > 1000 ? w / 2 - 12 : w)); };
   const visible = () => !$('v-fc').hidden;
 
   function render() {
     if (!loading) {
-      loading = Promise.all([loadConfig(), loadLive().catch(() => null), loadLog().catch(() => null), loadVix().catch(() => null)]).then(([c, l, g, v]) => {
-        cfg = c; live = l; log = g;
+      loading = Promise.all([loadConfig(), loadLive().catch(() => null), loadLog().catch(() => null), loadVix().catch(() => null), loadShiller().catch(() => null)]).then(([c, l, g, v, z]) => {
+        cfg = c; live = l; log = g; hist = z && z.p && z.p.length ? z : null;
         const x = v && v.series && v.series.SPX;
         if (x) spx = { dates: decodeDates(x.d0, x.gaps), val: deltaDecode(x.cd, x.ps || 1) };
       }).catch((e) => { error = e; loading = null; }).finally(() => { if (visible()) draw(); });
@@ -71,7 +72,7 @@ export function createForecast(ctx) {
     if (!cfg) { box.innerHTML = `<p class="note loading">${error ? `Dati non disponibili: ${esc(error.message)}` : 'Caricamento delle previsioni…'}</p>`; return; }
     M = compute();
     box.innerHTML = [warnings(), controls(), summary(), '<div class="fc-two">', fanPanel(), sectorChart(), '</div>', sectorTable(), matrixMethods(), matrixCross(), matrixGrid(),
-      attribution(), scenarios(), gordon(), banks(), checks(), objections(), sources()].join('');
+      attribution(), scenarios(), gordon(), banks(), history(), checks(), objections(), sources()].join('');
     bind(box);
   }
 
@@ -253,6 +254,36 @@ export function createForecast(ctx) {
   }
 
   // ---------- verifiche ----------
+  // ---------- verifica storica (Shiller) ----------
+  function history() {
+    if (!hist) return panel('Verifica storica dal 1950', '<p class="note">Arriva con il prossimo Aggiorna dati, o con <code>node scripts/fetch_shiller.js</code> dopo aver messo ie_data.xls nella cartella Shiller_data.</p>');
+    const start = `${st.from}-01`, K = Object.keys(STUDY_H), key = `${start}|${st.hl}|${st.win}`;
+    if (!studies.has(key)) studies.set(key, study(hist, { start, halfLife: +st.hl || Infinity, window: st.win }));
+    const R = studies.get(key), T = Object.entries(STUDY_METHODS), H = R.h, Y = H['12M'], my = (d) => `${d.slice(5, 7)}/${d.slice(0, 4)}`;
+    const flat = Y.methods.flat, mix = Y.methods.mix, best = T.map(([k, x]) => [x.label, Y.methods[k].mae]).sort((a, b) => a[1] - b[1])[0][0];
+    const err = table(`<thead><tr><th>Metodo</th>${K.map((k) => `<th class="r">${k}</th>`).join('')}<th class="r" title="Quanto si riduce l'errore quadratico a 12 mesi rispetto al multiplo fermo: sotto zero è peggio">Contro fermo</th><th class="r" title="Errore medio con il segno: sopra zero il mercato ha fatto meglio della previsione">Scarto 12M</th></tr></thead><tbody>${T.map(([k, x]) => `<tr class="${k === 'mix' ? 'fc-cur' : ''}"><td title="${esc(x.note)}"><b>${x.label}</b></td>${K.map((h) => `<td class="num r">${fmt(100 * H[h].methods[k].mae)}%</td>`).join('')}<td class="num r">${k === 'flat' ? '—' : P(Y.methods[k].r2, 0)}</td><td class="num r">${P(Y.methods[k].bias)}</td></tr>`).join('')}</tbody>`);
+    // CAPE e media a 20 anni
+    const C = capeSeries(hist, start), W = chartW(true), HH = 230, m = { l: 34, r: 12, t: 12, b: 22 }, hi = Math.max(...C.map((c) => c.cape)) * 1.05, x = (i) => m.l + (i / (C.length - 1)) * (W - m.l - m.r), y = (q) => m.t + (1 - q / hi) * (HH - m.t - m.b);
+    const path = (f) => C.map((c, i) => (f(c) == null ? null : `${x(i).toFixed(1)},${y(f(c)).toFixed(1)}`)).filter(Boolean).join('L'), step = W < 500 ? 20 : 10, bw = (W - m.l - m.r) / C.length;
+    const svg = `<svg class="fc" viewBox="0 0 ${W} ${HH}" role="img" aria-label="CAPE dell'S&amp;P 500 e sua media a 20 anni">${niceTicks(0, hi, 5).map((q) => `<line class="g" x1="${m.l}" x2="${W - m.r}" y1="${y(q)}" y2="${y(q)}"/><text class="ax" x="${m.l - 6}" y="${y(q) + 4}" text-anchor="end">${fmt(q, 0)}</text>`).join('')}${C.map((c, i) => (c.month.endsWith('-01') && +c.month.slice(0, 4) % step === 0 ? `<text class="ax" x="${x(i)}" y="${HH - 6}" text-anchor="${i < 6 ? 'start' : 'middle'}">${c.month.slice(0, 4)}</text>` : '')).join('')}<path class="hist" d="M${path((c) => c.cape)}"/><path class="mid" d="M${path((c) => c.avg)}"/>${C.map((c, i) => (i % 6 ? '' : `<rect class="hit" x="${x(i) - 3 * bw}" width="${6 * bw}" y="${m.t}" height="${HH - m.t - m.b}" data-tip="${esc(`<b>${my(c.month)}</b><br>CAPE ${fmt(c.cape)}, media a 20 anni ${fmt(c.avg)}`)}"/>`)).join('')}</svg>`;
+    const now = C.at(-1), bands = byCape(hist, { start }), cur = bands.find((b) => now.cape < b.hi), cal = calibration(hist, start), above = C.filter((c) => c.avg && c.cape > c.avg).length / C.filter((c) => c.avg).length;
+    const name = (b) => (b.lo === 0 ? `sotto ${b.hi}` : b.hi === Infinity ? `sopra ${b.lo}` : `${b.lo}–${b.hi}`);
+    const d = M.d.SPX['12M'], f = M.f.SPX['12M'], rel = (q) => (1 + q) / (1 + f.ret) - 1;
+    const after = table(`<thead><tr><th>CAPE di partenza</th><th class="r">Mesi</th><th class="r">Dopo 12M</th><th class="r" title="Un caso su dieci è andato peggio di così">Caso su 10</th><th class="r">In rialzo</th><th class="r" title="Rendimento annuo del prezzo nei 10 anni dopo, mediana">Dopo 10 anni</th></tr></thead><tbody>${bands.map((b) => `<tr class="${b === cur ? 'fc-cur' : ''}"><td>${name(b)}${b === cur ? ' <span class="muted">oggi</span>' : ''}</td><td class="num r">${b.n}</td><td class="num r">${P(b.med)}</td><td class="num r">${P(b.p10)}</td><td class="num r">${prob(b.up)}</td><td class="num r">${b.med10 == null ? '—' : `${P(b.med10)}/a`}</td></tr>`).join('')}</tbody>`);
+    const A = cfg.assumptions, calib = table(`<thead><tr><th>Ipotesi del modello</th><th class="r">Usata</th><th class="r">Dal ${st.from}</th></tr></thead><tbody>
+      <tr><td class="fc-wrap">Crescita annua degli utili</td><td class="num r">${fmt(A.trendGrowth)}%</td><td class="num r">${fmt(100 * cal.growth)}%</td></tr>
+      <tr><td class="fc-wrap">Volatilità del prezzo a 12 mesi</td><td class="num r">${d ? `${fmt(100 * d.sigma)}%` : '—'}</td><td class="num r">${fmt(100 * cal.vol)}%</td></tr>
+      <tr><td class="fc-wrap">Banda 80% a 12 mesi intorno al centrale</td><td class="num r">${d ? `${P(rel(d.p10), 0)} / ${P(rel(d.p90), 0)}` : '—'}</td><td class="num r">${P(Y.flatErr.p10, 0)} / ${P(Y.flatErr.p90, 0)}</td></tr>
+      <tr><td class="fc-wrap">Anni per chiudere metà della distanza dalla media <span class="muted">(sul CAPE)</span></td><td class="num r">${+st.hl ? st.hl : 'mai'}</td><td class="num r">${cal.halfLife ? fmt(cal.halfLife) : '—'}</td></tr></tbody>`);
+    return panel('Verifica storica · quanto ha sbagliato ogni metodo', `<div class="controls">${seg('from', [['1950', 'Dal 1950'], ['1990', 'Dal 1990']], st.from, 'Periodo')}</div>
+      <div class="fc-two"><div><p class="note"><b>Matrice 4.</b> Errore medio della previsione sull'S&amp;P 500, mese per mese, con i soli dati di allora (${Y.n} mesi a 12M).</p>${err}</div>
+      <div><p class="note"><b>CAPE</b> (prezzo su utili reali medi di 10 anni): oggi ${fmt(now.cape)}, media a 20 anni ${fmt(now.avg)}.</p><div class="chart-wrap">${svg}</div><div class="legend"><span><span class="kl" style="background:var(--ink)"></span>CAPE</span><span><span class="kl" style="background:var(--amber)"></span>media dei 20 anni prima</span></div></div></div>
+      <p class="note an-read"><b>Come leggerla.</b> A 12 mesi ${best === 'Multiplo fermo' ? 'nessun metodo ha battuto gli utili di tendenza con il multiplo fermo' : `il metodo con l'errore più basso è stato «${best}»`}: errore medio ${fmt(100 * flat.mae)}%, contro ${fmt(100 * mix.mae)}% della media dei metodi e ${fmt(100 * Y.methods.still.mae)}% di chi dice «prezzo fermo». Il motivo è nel grafico: il CAPE è rimasto sopra la sua media nel ${prob(above)} dei mesi, quindi scommettere su un ritorno rapido è costato. Per questo il ritorno alla media predefinito è lento. Cambia «Ritorno alla media» in alto e la matrice si ricalcola.</p>
+      <div class="fc-two"><div><p class="note"><b>Che cosa è successo dopo</b>, per livello di partenza del CAPE. Solo prezzo.</p>${after}</div><div><p class="note"><b>Le ipotesi contro la storia.</b></p>${calib}</div></div>
+      <p class="note an-read">La valutazione dice poco sui 12 mesi e molto sui 10 anni. ${cur && cur.n10 ? `Dalla fascia di oggi i 10 anni dopo hanno reso ${P(cur.med10)} l'anno (mediana, senza dividendi), ma i mesi si sovrappongono e vengono da pochissimi periodi, soprattutto la bolla del 2000.` : ''} <b>Limiti:</b> questi dati riguardano solo l'indice e gli utili già realizzati. Non contengono settori né utili attesi, quindi non provano i valori centrali dei settori. Gli utili passati crollano nelle recessioni e gonfiano il P/E (2009): è una prova più severa di quella sugli utili attesi. Dati fino a ${my(hist.last)}, utili fino a ${my(cal.lastE)}. Fonte: ${link(['Robert J. Shiller', 'https://shillerdata.com/'])} (${esc(hist.source)}).</p>`,
+      { tip: 'Errore medio = distanza media, senza segno, tra rendimento vero e previsto. «Contro fermo» è il confronto fuori campione usato in letteratura: sopra zero il metodo batte il multiplo fermo, sotto zero fa peggio. Gli utili entrano con 3 mesi di ritardo, come si conoscevano davvero.' });
+  }
+
   function checks() {
     const key = ['SPY', ...SECTORS];
     if (!cover.size) for (const s of key) cover.set(s, Object.values(HORIZONS).map((h) => bandCoverage(sectors.adjclose[s], h, cfg, { beta: s === 'SPY' ? 1 : M.inp.assets[s].beta })));
@@ -261,7 +292,7 @@ export function createForecast(ctx) {
     const sum = Object.keys(HORIZONS).map((k) => { const x = sc.filter((q) => q.k === k); return { k, n: x.length, mae: x.length ? x.reduce((t, q) => t + Math.abs(q.err), 0) / x.length : null, nv: x.length ? x.reduce((t, q) => t + Math.abs(q.naive), 0) / x.length : null, ins: x.length ? x.filter((q) => q.inside).length / x.length : null }; });
     return panel('Verifiche · quanto fidarsi', `<div class="fc-two"><div><p class="note"><b>La banda 80% sul passato.</b> Mese per mese, con i soli dati di allora: quante volte il prezzo è finito dentro.</p>${table(`<thead><tr><th>ETF</th>${Object.keys(HORIZONS).map((k) => `<th class="r">${k}</th>`).join('')}<th class="r">Mesi</th></tr></thead><tbody>${key.map((s) => { const c = cover.get(s); return `<tr class="${s === 'SPY' ? 'bench' : ''}"><td><span class="sym">${s}</span></td>${c.map((x) => `<td class="num r">${x ? prob(x.inside) : '—'}</td>`).join('')}<td class="num r">${c[0] ? c[0].n : '—'}</td></tr>`; }).join('')}</tbody>`)}</div>
       <div><p class="note"><b>Registro delle previsioni.</b> ${n ? `${n} ${n === 1 ? 'riga' : 'righe'}, dal ${dIT(log.entries[0].date)}.` : 'Comincia al prossimo Aggiorna dati, poi una riga alla settimana.'} Ogni previsione si confronta con quello che è successo e con chi avrebbe detto «prezzo fermo».</p>${table(`<thead><tr><th>Orizzonte</th><th class="r">Scadute</th><th class="r">Errore medio</th><th class="r">Prezzo fermo</th><th class="r">Dentro la banda</th></tr></thead><tbody>${sum.map((x) => `<tr><td>${H_LABEL[x.k]}</td><td class="num r">${x.n}</td><td class="num r">${x.mae == null ? '—' : `${fmt(x.mae)}%`}</td><td class="num r">${x.nv == null ? '—' : `${fmt(x.nv)}%`}</td><td class="num r">${prob(x.ins)}</td></tr>`).join('')}</tbody>`)}</div></div>
-      <p class="note an-read">Vicino all'80% la banda è larga giusto, sopra è prudente, sotto è troppo stretta. ${narrow.length ? `Troppo stretta per ${narrow.join(', ')}: lì l'incertezza vera è un po' maggiore di quella mostrata.` : ''} I mesi si sovrappongono, quindi i casi davvero indipendenti sono pochi (a 12 mesi circa 17). <b>Cosa non è verificato</b>: il valore centrale. La storia degli utili attesi per settore si trova solo a pagamento, quindi un backtest degli utili e dei multipli qui non c'è, e il registro serve a costruirlo.</p>`);
+      <p class="note an-read">Vicino all'80% la banda è larga giusto, sopra è prudente, sotto è troppo stretta. ${narrow.length ? `Troppo stretta per ${narrow.join(', ')}: lì l'incertezza vera è un po' maggiore di quella mostrata.` : ''} I mesi si sovrappongono, quindi i casi davvero indipendenti sono pochi (a 12 mesi circa 17). <b>Cosa non è verificato</b>: il valore centrale dei settori. La storia degli utili attesi per settore si trova solo a pagamento: il registro serve a costruirla.</p>`);
   }
 
   function objections() {
@@ -271,7 +302,7 @@ export function createForecast(ctx) {
       ['Confrontare utili/prezzo e Treasury è sbagliato', 'Il Fed model resta fuori dalla media. Si usano i TIPS per il confronto e l\'inflazione attesa entra sia nel rendimento richiesto sia nella crescita.', link(SRC.aqr)],
       ['Gli analisti sono troppo ottimisti', `Errore medio storico ${fmt(cfg.analystError.avg)}% dal 2001, ${fmt(cfg.analystError.avgNoCrisis)}% senza gli anni di crisi. Corregge la crescita, non il livello, per non contarlo due volte.`, `${link(['FactSet', cfg.analystError.url])} · ${link(SRC.bbh)}`],
       ['La crescita alta non dura', `Solo ${Math.round(100 * cfg.assumptions.growthPersistence)}% della distanza dalla tendenza passa all'anno dopo.`, link(SRC.ckl)],
-      ['Le valutazioni non prevedono un anno', 'Vero in gran parte: per questo il ritorno alla media è lento, il multiplo fermo è uno dei metodi e la banda è larga. Combinare più metodi regge meglio di sceglierne uno.', `${link(SRC.gwz)} · ${link(SRC.rsz)}`],
+      ['Le valutazioni non prevedono un anno', 'Vero, e la verifica storica lo conferma: dal 1950 nessun metodo batte il multiplo fermo a 12 mesi. Per questo il ritorno alla media è lento, il multiplo fermo è uno dei metodi e la banda è larga.', `${link(SRC.gwz)} · ${link(SRC.rsz)}`],
       ['La media storica del multiplo è arbitraria', `L'S&P 500 è sotto la media a 10 anni (${fmt(s.assets.SPX.pe10)}) e sopra quella a 20 (${fmt(s.assets.SPX.pe20)}). La finestra si sceglie in alto e si vede subito quanto cambia.`, link(['J.P. Morgan', s.url20])],
       ['I margini sono ai massimi', `Margine dell'S&P 500 al ${fmt(s.assets.SPX.margin)}% contro ${fmt(s.assets.SPX.margin5)}% di media a 5 anni; Tecnologia ${fmt(s.assets.XLK.margin)}% contro ${fmt(s.assets.XLK.margin5)}%. Il metodo «Margini verso la media» misura quanto costerebbe un ritorno.`, link(['FactSet', s.url])],
       ['Il P/E basso della Tecnologia può essere una trappola', `A ${fmt(s.assets.XLK.pe)} volte contro ${fmt(s.assets.XLK.pe10)} di media sembra a sconto, ma gli utili attesi crescono del ${fmt(s.assets.XLK.g27, 0)}% nel 2027: se la stima cade, il P/E vero è più alto. Guarda insieme matrice 2 e riga dei margini.`, ''],

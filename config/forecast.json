@@ -63,7 +63,7 @@
     "growthPersistence": 0.15,
     "realGrowth": 2.0,
     "fadeYears": 2.5,
-    "halfLife": 4,
+    "halfLife": 8,
     "ratePass": 0.5,
     "recession": { "epsForward": -22, "pe": -8 },
     "epsVol": 6,
